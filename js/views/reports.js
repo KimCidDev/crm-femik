@@ -30,7 +30,7 @@ export function render(el, { refresh }) {
     return { c, leads: ls.length, clients: ls.filter((l) => l.status === 'cliente').length, open: totalsText(moneyTotals(ls.filter((l) => OPEN_STAGES.includes(l.stage)), 'value_estimate')) };
   });
   const byService = SERVICE_CATEGORIES.map((s) => {
-    const ls = leads.filter((l) => l.service_interest === s && OPEN_STAGES.includes(l.stage));
+    const ls = leads.filter((l) => String(l.service_interest || '').split(',').map((x) => x.trim()).includes(s) && OPEN_STAGES.includes(l.stage));
     return { s, n: ls.length, v: totalsText(moneyTotals(ls, 'value_estimate')) };
   });
   const byOwner = store.all('profiles').map((p) => {
@@ -91,7 +91,7 @@ const name = (id) => store.profileName(id);
 const COLS = {
   leads: [
     ['Empresa', 'company'], ['Responsável na empresa', 'contact_name'], ['Telefone', 'phone'], ['WhatsApp', 'whatsapp'], ['E-mail', 'email'],
-    ['País', 'country'], ['Cidade', 'city'], ['Segmento', 'segment'], ['Serviço de interesse', 'service_interest'], ['Origem', 'source'],
+    ['País', 'country'], ['Cidade', 'city'], ['Segmento', 'segment'], ['Site', 'website'], ['Serviços de interesse', 'service_interest'], ['Origem', 'source'],
     ['Responsável', (r) => name(r.owner_id)], ['Etapa', (r) => stageLabel(r.stage)], ['Status', 'status'], ['Valor estimado', 'value_estimate'], ['Moeda', 'currency'], ['Urgência', 'urgency'],
     ['Último contato', (r) => (r.last_contact_at || '').slice(0, 10)], ['Próxima ação', 'next_action'], ['Data próxima ação', 'next_action_date'],
     ['Motivo da perda', 'lost_reason'], ['Cadastrado em', (r) => (r.created_at || '').slice(0, 10)], ['Anotações', 'notes'],

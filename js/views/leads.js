@@ -28,7 +28,7 @@ export function renderList(el, { navigate, refresh }) {
   const today = todayStr();
   const q = filters.q.toLowerCase();
   const rows = store.all('leads').filter((l) =>
-    (!q || [l.company, l.contact_name, l.email, l.city, l.segment].join(' ').toLowerCase().includes(q)) &&
+    (!q || [l.company, l.contact_name, l.email, l.city, l.segment, l.website].join(' ').toLowerCase().includes(q)) &&
     (!filters.stage || l.stage === filters.stage) && (!filters.country || l.country === filters.country) &&
     (!filters.owner || l.owner_id === filters.owner) && (!filters.status || l.status === filters.status))
     .sort((a, b) => (b.updated_at || '').localeCompare(a.updated_at || ''));
@@ -106,6 +106,7 @@ export function renderDetail(el, { params, navigate, refresh }) {
         ${wa ? `<a class="qbtn wa" href="${esc(waLink(wa, lead.contact_name ? `Olá ${lead.contact_name}, ` : 'Olá, '))}" target="_blank" rel="noopener">${icon('whatsapp')}<span>WhatsApp</span></a>` : ''}
         ${lead.phone ? `<a class="qbtn" href="tel:+${esc(onlyDigits(lead.phone))}">${icon('phone')}<span>Ligar</span></a>` : ''}
         ${lead.email ? `<a class="qbtn" href="mailto:${esc(lead.email)}">${icon('mail')}<span>E-mail</span></a>` : ''}
+        ${lead.website ? `<a class="qbtn" href="${esc(lead.website)}" target="_blank" rel="noopener">${icon('compass')}<span>Site</span></a>` : ''}
         ${canEdit && evs.length ? `<button class="qbtn primary" id="event">${icon('check')}<span>Registrar evento</span></button>` : ''}
         ${canEdit ? `<button class="qbtn" id="log">${icon('history')}<span>Anotar atendimento</span></button>` : ''}
       </div>
@@ -142,16 +143,17 @@ function tabResumo(body, lead, { navigate, refresh }) {
           ${info('Telefone', lead.phone ? `<a href="tel:+${esc(onlyDigits(lead.phone))}">${esc(lead.phone)}</a>` : '')}
           ${info('WhatsApp', lead.whatsapp ? `<a href="${esc(waLink(lead.whatsapp))}" target="_blank" rel="noopener">${esc(lead.whatsapp)}</a>` : '')}
           ${info('E-mail', lead.email ? `<a href="mailto:${esc(lead.email)}">${esc(lead.email)}</a>` : '')}
+          ${info('Site', lead.website ? `<a href="${esc(lead.website)}" target="_blank" rel="noopener">${esc(lead.website.replace(/^https?:\/\//, '').replace(/\/$/, ''))}</a>` : '')}
           ${info('País e cidade', esc([lead.city, lead.country].filter(Boolean).join(', ')))}
           ${info('Segmento', esc(lead.segment))}
-          ${info('Serviço de interesse', esc(lead.service_interest))}
+          ${info('Serviços de interesse', esc(lead.service_interest))}
           ${info('Origem do lead', esc(lead.source))}
           ${info('Responsável pelo atendimento', esc(store.profileName(lead.owner_id)))}
           ${info('Valor estimado', lead.value_estimate ? money(lead.value_estimate, lead.currency) : '')}
           ${info('Último contato', lead.last_contact_at ? `${fmtDate(lead.last_contact_at)} <span class="muted">(${esc(relDays(lead.last_contact_at))})</span>` : '')}
           ${info('Cadastrado em', fmtDate(lead.created_at))}
           ${lead.stage === 'perdido' ? info('Motivo da perda', esc(lead.lost_reason)) : ''}
-          ${info('Base legal (LGPD)', lead.consent ? 'Registrada' : '<span class="late-text">Não registrada</span>')}
+          ${info('Origem dos dados (LGPD)', lead.consent ? 'Confirmada' : '<span class="late-text">Não confirmada</span>')}
         </dl>
         ${lead.notes ? `<h3 class="sub-title">Anotações</h3><p class="notes">${esc(lead.notes)}</p>` : ''}
       </section>

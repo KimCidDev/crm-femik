@@ -504,3 +504,15 @@ body.modal-open { overflow: hidden; }
 .ev-task .sub-title { margin-top: 0; display: flex; gap: 8px; align-items: center; color: var(--text); }
 .ev-end { padding: 12px; border-radius: 12px; background: var(--ok-bg); color: var(--text); margin: 0; }
 .sub-title { display: flex; gap: 8px; align-items: center; }
+
+/* serviços de interesse (várias opções) */
+.chips-field { border: 0; padding: 0; margin: 0; }
+.chip-checks { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip-check { position: relative; cursor: pointer; }
+.chip-check input { position: absolute; opacity: 0; pointer-events: none; }
+.chip-check span { display: inline-flex; align-items: center; min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line-2); background: var(--bg-2); font-weight: 600; font-size: 0.9rem; color: var(--muted); }
+.chip-check input:checked + span { background: rgba(168, 85, 247, 0.16); border-color: var(--violet); color: var(--text); }
+.chip-check input:checked + span::before { content: "✓"; margin-right: 6px; color: var(--violet); font-weight: 800; }
+.chip-check input:focus-visible + span { outline: 2px solid var(--cyan); outline-offset: 2px; }
+.pdf-actions { display: grid; gap: 8px; margin: 6px 0 10px; }
+.pdf-actions .btn { width: 100%; }

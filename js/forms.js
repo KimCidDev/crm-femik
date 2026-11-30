@@ -13,6 +13,12 @@ const profileOpts = (sel, empty) => opts(activeProfiles().map((p) => ({ id: p.id
 const assigneeSelect = (sel, suggested) => ASSIGNEES.map((a) =>
   `<option value="${a.id}"${a.id === sel ? ' selected' : ''}>${esc(a.label)}${a.id === suggested ? ' (sugerido)' : ''}</option>`).join('');
 const ownerFor = (assignee) => membersOf({ assignee }, store.all('profiles'))[0] || store.user.id;
+export const splitServices = (v) => String(v || '').split(',').map((x) => x.trim()).filter(Boolean);
+export function normalizeUrl(v) {
+  const s = String(v || '').trim();
+  if (!s) return '';
+  return /^https?:\/\//i.test(s) ? s : `https://${s}`;
+}
 const num = (v) => (v === '' || v === null || v === undefined ? null : Number(String(v).replace(',', '.')));
 
 // --- lead -------------------------------------------------------------------
@@ -33,7 +39,10 @@ export function leadForm(lead = null, { onSaved, stage } = {}) {
       ${field('Segmento', `<input name="segment" list="dl-seg" value="${esc(l.segment)}"><datalist id="dl-seg">${segments.map((s) => `<option value="${esc(s)}">`).join('')}</datalist>`)}
       ${field('País *', `<select name="country" required>${opts(COUNTRIES, l.country)}</select>`)}
       ${field('Cidade', `<input name="city" value="${esc(l.city)}">`)}
-      ${field('Serviço de interesse', `<select name="service_interest">${opts(SERVICE_CATEGORIES, l.service_interest, { empty: '—' })}</select>`)}
+      ${field('Site atual', `<input name="website" type="url" inputmode="url" value="${esc(l.website)}" placeholder="www.exemplo.com.br">`, { hint: 'Usado na análise do E-mail de Apresentação.' })}
+      <fieldset class="field full chips-field"><legend class="field-label">Serviços de interesse</legend>
+        <div class="chip-checks">${SERVICE_CATEGORIES.map((c) => `<label class="chip-check"><input type="checkbox" name="svc" value="${esc(c)}" ${splitServices(l.service_interest).includes(c) ? 'checked' : ''}><span>${esc(c)}</span></label>`).join('')}</div>
+        <span class="hint">Marque todos os que o cliente tem interesse.</span></fieldset>
       ${field('Origem do lead', `<select name="source">${opts(SOURCES, l.source)}</select>`)}
       ${field('Responsável pelo atendimento', `<select name="owner_id">${profileOpts(l.owner_id)}</select>`)}
       ${field('Urgência', `<select name="urgency">${opts(URGENCY, l.urgency || 'normal')}</select>`, { hint: 'Define o prazo da primeira tarefa.' })}
@@ -42,7 +51,7 @@ export function leadForm(lead = null, { onSaved, stage } = {}) {
         <select name="currency" class="w-cur">${opts(CURRENCIES, l.currency)}</select></div></div>
       ${field('Anotações', `<textarea name="notes" rows="3">${esc(l.notes)}</textarea>`, { full: true })}
       <label class="check full"><input type="checkbox" name="consent" ${l.consent ? 'checked' : ''}>
-        <span>Contato com base legal para tratar os dados (LGPD): o lead forneceu os dados ou há interesse legítimo comercial.</span></label>
+        <span><b>Origem dos dados confirmada (LGPD).</b> Marque se os contatos vieram do próprio cliente ou de fonte pública da empresa (site, Google, Instagram). É o registro de que a Femik pode guardar e usar estes dados para o contato comercial.</span></label>
     </div>
     ${lead ? '' : `<div class="ev-task">
       <h3 class="sub-title"><span>01 · Próxima tarefa obrigatória</span></h3>
@@ -59,7 +68,9 @@ export function leadForm(lead = null, { onSaved, stage } = {}) {
       const d = formData(form);
       const row = {
         company: d.company.trim(), contact_name: d.contact_name.trim(), phone: d.phone.trim(), whatsapp: d.whatsapp.trim(),
-        email: d.email.trim(), segment: d.segment.trim(), country: d.country, city: d.city.trim(), service_interest: d.service_interest,
+        email: d.email.trim(), segment: d.segment.trim(), country: d.country, city: d.city.trim(),
+        service_interest: [...form.querySelectorAll('input[name=svc]:checked')].map((x) => x.value).join(', '),
+        website: normalizeUrl(d.website),
         source: d.source, owner_id: d.owner_id, value_estimate: num(d.value_estimate), currency: d.currency,
         urgency: d.urgency, notes: d.notes, consent: !!form.consent.checked,
       };

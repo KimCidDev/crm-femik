@@ -32,7 +32,7 @@ create table if not exists public.leads (
   next_action text default '', next_action_date date,
   notes text default '', consent boolean not null default false,
   stage_changed_at timestamptz default now(), won_at timestamptz, lost_at timestamptz, last_contact_at timestamptz,
-  urgency text not null default 'normal', interest boolean not null default false, closed_at timestamptz,
+  urgency text not null default 'normal', interest boolean not null default false, closed_at timestamptz, website text default '',
   created_at timestamptz not null default now(), updated_at timestamptz not null default now(),
   created_by uuid references public.profiles (id) on delete set null, updated_by uuid references public.profiles (id) on delete set null
 );
@@ -40,6 +40,7 @@ create table if not exists public.leads (
 alter table public.leads add column if not exists urgency text not null default 'normal';
 alter table public.leads add column if not exists interest boolean not null default false;
 alter table public.leads add column if not exists closed_at timestamptz;
+alter table public.leads add column if not exists website text default '';
 update public.leads set stage = case stage when 'contato' then 'apresentacao' when 'reuniao' then 'r3' when 'diagnostico' then 'form_r3' when 'proposta' then 'r4' else stage end
  where stage in ('contato','reuniao','diagnostico','proposta');
 alter table public.leads drop constraint if exists leads_stage_check;

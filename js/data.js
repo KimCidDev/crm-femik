@@ -209,6 +209,6 @@ export const FIELD_LABELS = {
   value: 'valor', monthly_value: 'valor mensal', start_date: 'início', end_date: 'término', project_owner_id: 'responsável pelo projeto',
   project_status: 'status do projeto', role: 'permissão', active: 'ativo', name: 'nome', price_brl: 'preço BRL',
   price_cad: 'preço CAD', price_eur: 'preço EUR', unit: 'cobrança', category: 'categoria', summary: 'resumo', type: 'tipo',
-  location: 'local', number: 'número', urgency: 'urgência', interest: 'interesse confirmado', closed_at: 'encerramento',
+  location: 'local', number: 'número', website: 'site', urgency: 'urgência', interest: 'interesse confirmado', closed_at: 'encerramento',
   assignee: 'responsável', mandatory: 'obrigatória', history: 'histórico', event: 'evento',
 };

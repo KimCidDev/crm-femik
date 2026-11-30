@@ -114,6 +114,7 @@ export function renderEditor(el, { params, navigate, refresh }) {
     </form>`;
 
   const form = $('#pf', el);
+  preloadPdf().catch(() => {});
   const cur = () => form.currency.value;
   const drawItems = () => {
     $('#items', el).innerHTML = items.length ? `<table class="items">
@@ -180,7 +181,9 @@ export function renderEditor(el, { params, navigate, refresh }) {
 
   $('#pdf', el).addEventListener('click', async () => {
     try { if (canEdit) await save(); } catch (err) { toast(err.message, 'err'); return; }
-    printProposal(store.get('proposals', p.id));
+    const btn = $('#pdf', el); btn.disabled = true;
+    try { await printProposal(store.get('proposals', p.id)); } catch (err) { toast(err.message || 'Não foi possível gerar o PDF.', 'err'); }
+    finally { btn.disabled = false; }
   });
   const send = $('#send', el);
   if (send) send.addEventListener('click', async () => {
@@ -222,40 +225,166 @@ export function renderEditor(el, { params, navigate, refresh }) {
 }
 
 // --- PDF ---------------------------------------------------------------------
-// Monta a proposta com a identidade Femik e abre a impressão do navegador.
-// No iPhone: Partilhar → "Salvar em Arquivos" gera o PDF.
-export function printProposal(p) {
+// Gera o PDF da proposta no próprio aparelho (jsPDF), com a identidade Femik.
+// Funciona também no app instalado no iPhone, onde a impressão do navegador não abre.
+let pdfAssets = null;
+function loadScript(src) {
+  return new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = src; s.onload = res; s.onerror = () => rej(new Error('Não foi possível carregar o gerador de PDF.'));
+    document.head.appendChild(s);
+  });
+}
+export function preloadPdf() {
+  if (!pdfAssets) {
+    pdfAssets = (async () => {
+      if (!window.jspdf) await loadScript('js/vendor/jspdf.umd.min.js');
+      const blob = await (await fetch('icons/logo-pdf.jpg')).blob();
+      const logo = await new Promise((res) => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(blob); });
+      return { jsPDF: window.jspdf.jsPDF, logo };
+    })().catch((err) => { pdfAssets = null; throw err; });
+  }
+  return pdfAssets;
+}
+
+const clean = (s) => String(s ?? '').replace(/[  ]/g, ' ').replace(/[→]/g, '->');
+
+export async function buildProposalPdf(p) {
+  const { jsPDF, logo } = await preloadPdf();
   const lead = store.get('leads', p.lead_id);
-  const t = L[p.language || 'pt'];
-  const locale = { pt: 'pt-BR', en: 'en-CA', es: 'es-ES' }[p.language || 'pt'];
-  const fmtM = (v) => new Intl.NumberFormat(locale, { style: 'currency', currency: p.currency, minimumFractionDigits: 2 }).format(v || 0);
-  const fmtD = (d) => (d ? new Date(d + 'T12:00:00').toLocaleDateString(locale, { day: '2-digit', month: 'long', year: 'numeric' }) : '—');
+  const lang = p.language || 'pt';
+  const t = L[lang];
+  const locale = { pt: 'pt-BR', en: 'en-CA', es: 'es-ES' }[lang];
+  const fmtM = (v) => clean(new Intl.NumberFormat(locale, { style: 'currency', currency: p.currency, minimumFractionDigits: 2 }).format(v || 0));
+  const fmtD = (d) => (d ? clean(new Date(d + 'T12:00:00').toLocaleDateString(locale, { day: '2-digit', month: 'long', year: 'numeric' })) : '—');
   const owner = store.profile(lead.owner_id) || store.user;
   const unitSuffix = (u) => (u === 'mensal' ? t.monthly : u === 'hora' ? t.hour : '');
   const total = proposalTotal(p);
   const monthly = proposalMonthly(p);
-  const root = $('#print-root');
-  root.innerHTML = `<div class="sheet">
-    <header class="pr-head"><img src="icons/logo-escuro.svg" alt="Femik" class="pr-logo">
-      <div class="pr-meta"><div class="pr-kicker">${esc(t.title)}</div><div class="pr-num">${esc(p.number)}</div></div></header>
-    <div class="pr-band"></div>
-    <section class="pr-parties">
-      <div><div class="pr-label">${esc(t.for)}</div><div class="pr-client">${esc(lead.company)}</div>
-        <div>${esc([lead.contact_name, [lead.city, lead.country].filter(Boolean).join(', ')].filter(Boolean).join(' · '))}</div></div>
-      <div class="pr-dates"><div><span class="pr-label">${esc(t.date)}</span> ${esc(fmtD(p.sent_at || todayStr()))}</div>
-        <div><span class="pr-label">${esc(t.valid)}</span> ${esc(fmtD(p.valid_until))}</div></div>
-    </section>
-    <h1 class="pr-title">${esc(p.title)}</h1>
-    <table class="pr-items"><thead><tr><th>${esc(t.item)}</th><th class="num">${esc(t.qty)}</th><th class="num">${esc(t.price)}</th><th class="num">${esc(t.sub)}</th></tr></thead>
-      <tbody>${(p.items || []).map((i) => `<tr><td>${esc(i.description)}</td><td class="num">${esc(i.qty)}</td>
-        <td class="num">${fmtM(i.price)}${esc(unitSuffix(i.unit))}</td><td class="num">${fmtM((Number(i.qty) || 0) * (Number(i.price) || 0))}${esc(unitSuffix(i.unit))}</td></tr>`).join('')}</tbody>
-      <tfoot><tr><td colspan="3">${esc(t.total)}</td><td class="num">${fmtM(total)}${monthly ? `<div class="pr-monthly">+ ${fmtM(monthly)}${esc(t.monthly)}</div>` : ''}</td></tr></tfoot></table>
-    ${p.notes ? `<section class="pr-terms"><div class="pr-label">${esc(t.terms)}</div><p>${esc(p.notes)}</p></section>` : ''}
-    <footer class="pr-foot"><div><strong>Femik</strong> · femik.ca</div>
-      <div>${esc(t.contact)}: ${esc(owner.name)}${owner.email ? ` · ${esc(owner.email)}` : ''}</div></footer>
-  </div>`;
-  document.title = `${p.number} - ${lead.company}`;
-  const img = $('.pr-logo', root);
-  const go = () => { window.print(); setTimeout(() => { document.title = 'CRM Femik'; }, 1000); };
-  if (img.complete) go(); else { img.onload = go; img.onerror = go; }
+
+  const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+  const W = 210, M = 18, R = W - M;
+  const INK = [20, 17, 43], GRAY = [107, 104, 144], LINE = [227, 225, 239], VIOLET = [109, 40, 217];
+  const ink = (c) => doc.setTextColor(...c);
+  let y = 0;
+
+  const band = () => {
+    const stops = [[168, 85, 247], [99, 102, 241], [37, 99, 235], [34, 211, 238]];
+    const n = 60;
+    for (let i = 0; i < n; i++) {
+      const f = (i / (n - 1)) * (stops.length - 1); const k = Math.min(Math.floor(f), stops.length - 2); const u = f - k;
+      const c = stops[k].map((v, j) => Math.round(v + (stops[k + 1][j] - v) * u));
+      doc.setFillColor(...c); doc.rect((W / n) * i, 0, W / n + 0.2, 3.5, 'F');
+    }
+  };
+  const footer = () => {
+    const pages = doc.getNumberOfPages();
+    for (let i = 1; i <= pages; i++) {
+      doc.setPage(i);
+      doc.setDrawColor(...LINE); doc.setLineWidth(0.3); doc.line(M, 282, R, 282);
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(8.5); ink(INK); doc.text('Femik', M, 287);
+      doc.setFont('helvetica', 'normal'); ink(GRAY); doc.text(' ·  femik.ca', M + doc.getTextWidth('Femik'), 287);
+      doc.text(clean(`${t.contact}: ${owner.name}${owner.email ? ` · ${owner.email}` : ''}${pages > 1 ? `   ${i}/${pages}` : ''}`), R, 287, { align: 'right' });
+    }
+  };
+  const tableHead = () => {
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(7.5); ink(GRAY);
+    doc.text(t.item.toUpperCase(), M, y); doc.text(t.qty.toUpperCase(), 128, y, { align: 'right' });
+    doc.text(t.price.toUpperCase(), 160, y, { align: 'right' }); doc.text(t.sub.toUpperCase(), R, y, { align: 'right' });
+    y += 2.5; doc.setDrawColor(...INK); doc.setLineWidth(0.5); doc.line(M, y, R, y); y += 6;
+  };
+  const newPage = () => { doc.addPage(); band(); y = 20; };
+
+  // cabeçalho
+  band();
+  doc.addImage(logo, 'JPEG', M, 13, 44, 44 * 232 / 900);
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(8); ink(VIOLET);
+  doc.text(t.title.toUpperCase(), R, 17, { align: 'right', charSpace: 0.6 });
+  doc.setFontSize(13); ink(INK); doc.text(clean(p.number), R, 24, { align: 'right' });
+  y = 38;
+  // partes
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(7.5); ink(GRAY); doc.text(t.for.toUpperCase(), M, y);
+  doc.text(t.date.toUpperCase(), 140, y); doc.text(t.valid.toUpperCase(), 140, y + 10);
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(10); ink(INK);
+  doc.text(fmtD(p.sent_at || todayStr()), 140, y + 5); doc.text(fmtD(p.valid_until), 140, y + 15);
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(14);
+  const client = doc.splitTextToSize(clean(lead.company), 115); doc.text(client, M, y + 6.5);
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(10); ink(GRAY);
+  const sub = clean([lead.contact_name, [lead.city, lead.country].filter(Boolean).join(', ')].filter(Boolean).join(' · '));
+  if (sub) doc.text(doc.splitTextToSize(sub, 115), M, y + 6.5 + client.length * 6);
+  y += 28;
+  // título
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(16); ink(INK);
+  const title = doc.splitTextToSize(clean(p.title || t.title), R - M);
+  doc.text(title, M, y); y += title.length * 7 + 5;
+  // itens
+  tableHead();
+  doc.setFontSize(10);
+  for (const i of (p.items || [])) {
+    doc.setFont('helvetica', 'normal');
+    const lines = doc.splitTextToSize(clean(i.description || '—'), 92);
+    const h = Math.max(lines.length * 4.6, 4.6) + 4;
+    if (y + h > 268) { newPage(); tableHead(); doc.setFontSize(10); }
+    ink(INK); doc.text(lines, M, y);
+    doc.text(clean(String(i.qty ?? '')), 128, y, { align: 'right' });
+    doc.text(fmtM(i.price) + unitSuffix(i.unit), 160, y, { align: 'right' });
+    doc.setFont('helvetica', 'bold');
+    doc.text(fmtM((Number(i.qty) || 0) * (Number(i.price) || 0)) + unitSuffix(i.unit), R, y, { align: 'right' });
+    y += h - 4 + 1.5; doc.setDrawColor(...LINE); doc.setLineWidth(0.25); doc.line(M, y, R, y); y += 5;
+  }
+  // total
+  if (y + 20 > 268) newPage();
+  doc.setDrawColor(...INK); doc.setLineWidth(0.5); doc.line(M, y - 2, R, y - 2); y += 5;
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(12); ink(INK); doc.text(t.total, M, y);
+  doc.setFontSize(14); doc.text(fmtM(total), R, y, { align: 'right' });
+  if (monthly) { y += 6; doc.setFont('helvetica', 'normal'); doc.setFontSize(10); ink(GRAY); doc.text(`+ ${fmtM(monthly)}${t.monthly}`, R, y, { align: 'right' }); }
+  y += 10;
+  // condições
+  if (p.notes && p.notes.trim()) {
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5);
+    const lines = doc.splitTextToSize(clean(p.notes), R - M - 12);
+    const h = lines.length * 4.4 + 14;
+    if (y + h > 272) newPage();
+    doc.setFillColor(245, 243, 255); doc.roundedRect(M, y, R - M, h, 3, 3, 'F');
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(7.5); ink(GRAY); doc.text(t.terms.toUpperCase(), M + 6, y + 7);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5); ink([59, 56, 96]); doc.text(lines, M + 6, y + 12.5);
+  }
+  footer();
+  doc.setProperties({ title: clean(`${p.number} - ${lead.company}`), author: 'Femik', creator: 'CRM Femik' });
+  const name = clean(`${p.number} - ${lead.company}`).replace(/[\\/:*?"<>|]+/g, '') + '.pdf';
+  return { blob: doc.output('blob'), name };
+}
+
+// Mostra o PDF pronto com as ações possíveis no aparelho.
+export async function printProposal(p) {
+  const { blob, name } = await buildProposalPdf(p);
+  const url = URL.createObjectURL(blob);
+  const file = new File([blob], name, { type: 'application/pdf' });
+  const canShare = !!(navigator.canShare && navigator.canShare({ files: [file] }));
+  openModal({
+    title: 'PDF da proposta pronto',
+    body: `<p class="muted small">${esc(name)} · ${Math.max(1, Math.round(blob.size / 1024))} KB</p>
+      <div class="pdf-actions">
+        ${canShare ? `<button type="button" class="btn btn-primary" data-pdf="share">${icon('upload')}<span>Partilhar ou salvar</span></button>` : ''}
+        <a class="btn ${canShare ? 'btn-ghost' : 'btn-primary'}" href="${url}" download="${esc(name)}" data-pdf="download">${icon('download')}<span>Baixar o PDF</span></a>
+        <a class="btn btn-ghost" href="${url}" target="_blank" rel="noopener">${icon('file')}<span>Abrir</span></a>
+        ${store.can('edit') ? `<button type="button" class="btn btn-ghost" data-pdf="attach">${icon('clientes')}<span>Guardar nos documentos do cliente</span></button>` : ''}
+      </div>
+      ${canShare ? '<p class="muted small">No iPhone: "Partilhar ou salvar" → "Salvar em Arquivos", ou envie direto pelo WhatsApp ou e-mail.</p>' : ''}`,
+    onOpen: (form) => {
+      form.addEventListener('click', async (e) => {
+        const b = e.target.closest('[data-pdf]');
+        if (!b) return;
+        if (b.dataset.pdf === 'share') {
+          e.preventDefault();
+          try { await navigator.share({ files: [file], title: name }); } catch (err) { if (err.name !== 'AbortError') toast('Não foi possível partilhar. Use "Baixar o PDF".', 'err'); }
+        } else if (b.dataset.pdf === 'attach') {
+          e.preventDefault();
+          b.disabled = true;
+          try { await store.uploadFile(file, p.lead_id, 'proposta'); toast('PDF guardado nos documentos do cliente.'); b.querySelector('span').textContent = 'Guardado'; }
+          catch (err) { toast(err.message, 'err'); b.disabled = false; }
+        }
+      });
+    },
+  });
 }
