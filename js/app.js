@@ -5,6 +5,7 @@ import { CONFIG } from './config.js';
 import { roleLabel } from './data.js';
 import { esc, icon, avatar, toast, closeModal, openModal, field, formData, todayStr, themeToggle, $, $$ } from './ui.js';
 import { installCard, bindInstall, shouldOfferInstall } from './install.js';
+import { isMine } from './flow.js';
 import * as dashboard from './views/dashboard.js';
 import * as pipeline from './views/pipeline.js';
 import * as leads from './views/leads.js';
@@ -72,7 +73,7 @@ function render({ keepScroll = false } = {}) {
 }
 
 function updateBadge() {
-  const n = store.all('tasks').filter((t) => !t.done && t.owner_id === store.user.id && t.due_date <= todayStr()).length;
+  const n = store.all('tasks').filter((t) => !t.done && isMine(t) && t.due_date <= todayStr()).length;
   $$('.nav-badge').forEach((b) => { b.textContent = n; b.hidden = !n; });
 }
 

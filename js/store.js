@@ -5,6 +5,7 @@
 
 import { CONFIG, DEMO_MODE } from './config.js';
 import { seedData, TABLES } from './data.js';
+import { migrateData, profileCode, ASSIGNEES } from './flow-rules.js';
 
 const LS_DATA = 'femik-crm-v1';
 const LS_SESSION = 'femik-crm-session';
@@ -32,11 +33,17 @@ class LocalAdapter {
       try {
         const data = JSON.parse(raw);
         for (const t of TABLES) data[t] = data[t] || [];
+        let changed = false;
         // Cláudio saiu da lista da equipe (20 Nov 2026): remove dos dados já guardados no aparelho.
         if (data.profiles.some((p) => p.id === 'u-claudio')) {
           data.profiles = data.profiles.filter((p) => p.id !== 'u-claudio');
-          this.save(data);
+          changed = true;
         }
+        // Felipe passa a editar (fluxo de nov 2026): qualquer integrante cadastra leads e conclui etapas.
+        const fel = data.profiles.find((p) => p.id === 'u-felipe');
+        if (fel && fel.role === 'analista' && (data.version || 1) < 2) { fel.role = 'comercial'; changed = true; }
+        if (migrateData(data)) changed = true;
+        if (changed) this.save(data);
         return data;
       } catch { /* dados corrompidos: recomeça do seed */ }
     }
@@ -282,14 +289,6 @@ class Store {
   fileUrl(rec) { return this.adapter.fileUrl(rec); }
 
   // --- operações de negócio --------------------------------------------------
-  async moveStage(leadId, stage, extra = {}) {
-    const now = nowISO();
-    const patch = { stage, stage_changed_at: now, ...extra };
-    if (stage === 'ganho') patch.won_at = now;
-    if (stage === 'perdido') patch.lost_at = now;
-    if (stage !== 'perdido') patch.lost_reason = extra.lost_reason || '';
-    return this.update('leads', leadId, patch);
-  }
   async logInteraction(leadId, type, summary, at) {
     const when = at || nowISO();
     const rec = await this.insert('interactions', { lead_id: leadId, type, summary, at: when, user_id: this.user.id });
@@ -302,7 +301,7 @@ class Store {
 
   // --- backup / dados iniciais ---------------------------------------------
   exportJSON() {
-    const out = { app: 'crm-femik', version: CONFIG.VERSION, exported_at: nowISO(), data: {} };
+    const out = { app: 'crm-femik', version: CONFIG.VERSION, exported_at: nowISO(), data: { version: 2 } };
     for (const t of TABLES) {
       out.data[t] = this.all(t).map((r) => (t === 'files' ? { ...r, data_url: r.data_url ? '[anexo omitido]' : null } : r));
     }
@@ -311,7 +310,10 @@ class Store {
   async importJSON(obj) {
     if (!this.demo) throw new Error('A restauração por arquivo só existe no modo demonstração.');
     if (!obj || obj.app !== 'crm-femik' || !obj.data) throw new Error('Arquivo de backup inválido.');
-    for (const t of TABLES) this.data[t] = obj.data[t] || [];
+    const data = { version: obj.data.version || 1 };
+    for (const t of TABLES) data[t] = obj.data[t] || [];
+    migrateData(data);
+    this.data = data;
     this.persist(); this.emit({ table: '*' });
   }
   resetDemo() { this.adapter.reset(); }
@@ -335,9 +337,10 @@ class Store {
       const saved = await this.insert('leads', { ...rest, owner_id: owner(l.owner_id) });
       idMap[id] = saved.id;
     }
+    const byCode = (code) => this.all('profiles').find((p) => ASSIGNEES.find((a) => a.id === code)?.codes.includes(profileCode(p)))?.id || this.user.id;
     for (const t of seed.tasks) {
-      const { id, created_at, updated_at, created_by, ...rest } = t;
-      await this.insert('tasks', { ...rest, lead_id: idMap[t.lead_id], owner_id: owner(t.owner_id) });
+      const { id, created_at, updated_at, created_by, owner_id: _o, ...rest } = t;
+      await this.insert('tasks', { ...rest, lead_id: idMap[t.lead_id], owner_id: byCode(t.assignee), history: [{ ...t.history[0], by: this.user.id }] });
     }
     for (const i of seed.interactions) {
       const { id, created_at, ...rest } = i;

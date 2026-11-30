@@ -1,22 +1,35 @@
 // Constantes do domínio e dados iniciais (seed) do CRM FEMIK.
 
+// As 14 etapas do fluxo comercial Femik (documento "CRM – Features adicionais", nov 2026).
 export const STAGES = [
-  { id: 'novo',        label: 'Novo lead' },
-  { id: 'contato',     label: 'Contato iniciado' },
-  { id: 'reuniao',     label: 'Reunião agendada' },
-  { id: 'diagnostico', label: 'Diagnóstico realizado' },
-  { id: 'proposta',    label: 'Proposta enviada' },
-  { id: 'negociacao',  label: 'Em negociação' },
-  { id: 'ganho',       label: 'Fechado (ganho)' },
-  { id: 'perdido',     label: 'Perdido' },
+  { id: 'novo',         n: '01', label: 'Novo lead',                         phase: 'prospeccao' },
+  { id: 'apresentacao', n: '02', label: 'Apresentação Institucional enviada', phase: 'prospeccao' },
+  { id: 'followup',     n: '03', label: 'Follow-up Institucional enviado',   phase: 'prospeccao' },
+  { id: 'r3',           n: '04', label: 'R3 agendada / diagnóstico',         phase: 'diagnostico' },
+  { id: 'form_r3',      n: '05', label: 'Aguardando formulário R3',          phase: 'diagnostico' },
+  { id: 'form_ok',      n: '06', label: 'Formulário completo',               phase: 'diagnostico' },
+  { id: 'escopo',       n: '07', label: 'Escopo em preparação',              phase: 'proposta' },
+  { id: 'r4',           n: '08', label: 'R4 agendada',                       phase: 'proposta' },
+  { id: 'negociacao',   n: '09', label: 'Proposta em negociação',            phase: 'proposta' },
+  { id: 'decisao',      n: '10', label: 'Aguardando decisão',                phase: 'proposta' },
+  { id: 'ganho',        n: '11', label: 'Ganho / contrato pendente',         phase: 'cliente' },
+  { id: 'execucao',     n: '12', label: 'Em execução',                       phase: 'cliente' },
+  { id: 'posvenda',     n: '13', label: 'Fechamento e pós-venda',            phase: 'cliente' },
+  { id: 'perdido',      n: '14', label: 'Perdido / sem retorno',             phase: 'perdido' },
 ];
-export const OPEN_STAGES = ['novo', 'contato', 'reuniao', 'diagnostico', 'proposta', 'negociacao'];
+// Etapas de oportunidade em aberto (antes da decisão de compra).
+export const OPEN_STAGES = ['novo', 'apresentacao', 'followup', 'r3', 'form_r3', 'form_ok', 'escopo', 'r4', 'negociacao', 'decisao'];
+export const NEGOTIATION_STAGES = ['r4', 'negociacao', 'decisao'];
+export const CLIENT_STAGES = ['ganho', 'execucao', 'posvenda'];
+// Conversão das etapas antigas (versão 0.1) para as novas.
+export const LEGACY_STAGE = { contato: 'apresentacao', reuniao: 'r3', diagnostico: 'form_r3', proposta: 'r4', negociacao: 'decisao' };
 export const stageLabel = (id) => (STAGES.find((s) => s.id === id) || {}).label || id;
+export const stageNum = (id) => (STAGES.find((s) => s.id === id) || {}).n || '';
 
 export const ROLES = [
-  { id: 'admin',     label: 'Administrador', desc: 'Acesso total, gere a equipe, os serviços e pode excluir registros.' },
-  { id: 'comercial', label: 'Comercial',     desc: 'Cria e edita leads, histórico, tarefas, propostas, contratos e documentos.' },
-  { id: 'analista',  label: 'Dados e análise', desc: 'Vê tudo, relatórios e exportações; edita só as próprias tarefas.' },
+  { id: 'admin',     label: 'Administrador', desc: 'Só o Kim. Acesso total: gere usuários, catálogo de serviços, exclui registros e corrige etapas.' },
+  { id: 'comercial', label: 'Equipe',        desc: 'Cadastra leads, registra eventos e conclui etapas, edita tarefas, propostas, contratos e documentos. Não exclui registros nem gere usuários.' },
+  { id: 'analista',  label: 'Somente leitura', desc: 'Vê tudo, relatórios e exportações; edita só as próprias tarefas.' },
   { id: 'tecnico',   label: 'Técnico',       desc: 'Vê tudo; atualiza o status dos projetos e as próprias tarefas.' },
 ];
 export const roleLabel = (id) => (ROLES.find((r) => r.id === id) || {}).label || id;
@@ -38,6 +51,12 @@ export const INTERACTION_TYPES = [
   { id: 'nota',     label: 'Anotação' },
 ];
 export const interactionLabel = (id) => (INTERACTION_TYPES.find((t) => t.id === id) || {}).label || id;
+
+export const URGENCY = [
+  { id: 'alta',   label: 'Alta (hoje)' },
+  { id: 'normal', label: 'Normal (1 dia útil)' },
+  { id: 'baixa',  label: 'Baixa (3 dias úteis)' },
+];
 
 export const TASK_KINDS = [
   { id: 'tarefa',   label: 'Tarefa' },
@@ -90,7 +109,7 @@ export function seedData() {
   const p = {
     kim:    { id: 'u-kim',    name: 'Kim Cid',           email: 'kim@femik.ca',    role: 'admin',     location: 'Calgary, Canadá', active: true },
     isabel: { id: 'u-isabel', name: 'Isabel De Miranda', email: 'isabel@femik.ca', role: 'comercial', location: 'Vitória da Conquista, Brasil', active: true },
-    felipe: { id: 'u-felipe', name: 'Felipe Vidal',      email: 'felipe@femik.ca', role: 'analista',  location: 'Caudete, Espanha', active: true },
+    felipe: { id: 'u-felipe', name: 'Felipe Vidal',      email: 'felipe@femik.ca', role: 'comercial', location: 'Caudete, Espanha', active: true },
   };
   const profiles = Object.values(p).map((x) => ({ ...x, created_at: T0 }));
 
@@ -117,27 +136,28 @@ export function seedData() {
     owner_id: p.isabel.id, status: 'lead', lost_reason: '', notes: '', consent: true,
     created_at: T0, updated_at: T0, created_by: p.kim.id, updated_by: p.kim.id,
     stage_changed_at: T0, won_at: null, lost_at: null, last_contact_at: null,
+    urgency: 'normal', interest: false, closed_at: null,
     ...o,
   });
   const leads = [
     lead({ id: 'l-banana', company: 'Banana Verde', country: 'Brasil', city: 'Porto Alegre', segment: 'Loja de produtos ecológicos',
-      service_interest: 'Websites', stage: 'contato', value_estimate: 8000, currency: 'BRL', last_contact_at: T0,
+      service_interest: 'Websites', stage: 'apresentacao', value_estimate: 8000, currency: 'BRL', last_contact_at: T0,
       next_action: 'Aguardar resposta ao email; só depois enviar o vídeo da prévia', next_action_date: '2026-11-24',
       notes: 'Loja na Av. José Bonifácio, 593. Prévia da loja online publicada no GitHub Pages (repo banana-verde-loja). Checkout e meio de pagamento a decidir com o dono. Segundo encontro: link da prévia para ele interagir.' }),
     lead({ id: 'l-diz', company: 'Diz Assessoria Imobiliária', contact_name: 'Cinara', country: 'Brasil', city: 'Porto Alegre', segment: 'Imobiliária',
-      service_interest: 'Websites', stage: 'contato', value_estimate: 4500, currency: 'BRL', last_contact_at: T0,
+      service_interest: 'Websites', stage: 'apresentacao', value_estimate: 4500, currency: 'BRL', last_contact_at: T0,
       next_action: 'Aguardar resposta da Cinara; depois enviar o vídeo da prévia', next_action_date: '2026-11-24',
       notes: 'Prévia (homepage + página de imóvel) publicada no GitHub Pages (repo diz-ai-assessoria). Vídeo curto da prévia só depois da resposta ao primeiro email.' }),
     lead({ id: 'l-smandych', company: 'Team Smandych Muay Thai & Kickboxing', country: 'Canadá', city: 'Calgary', segment: 'Academia de artes marciais',
-      service_interest: 'Websites', stage: 'reuniao', value_estimate: 3500, currency: 'CAD', last_contact_at: T0,
+      service_interest: 'Websites', stage: 'r3', value_estimate: 3500, currency: 'CAD', last_contact_at: T0,
       next_action: 'Conversa presencial (Kim)', next_action_date: '2026-11-21',
       notes: 'Contato inicial formalizado por email. Site mobile-first focado em marcar aula experimental grátis. Inclui kit de marca (logo em alta resolução, SVG e PNG).' }),
     lead({ id: 'l-stonewall', company: 'Stonewall Pub', country: 'Canadá', city: 'Calgary', segment: 'Bar e restaurante',
-      service_interest: 'Websites', stage: 'reuniao', value_estimate: 3500, currency: 'CAD', last_contact_at: T0,
+      service_interest: 'Websites', stage: 'r3', value_estimate: 3500, currency: 'CAD', last_contact_at: T0,
       next_action: 'Reunião; depois enviar proposta formal da Femik', next_action_date: '2026-11-21',
       notes: 'Ranchlands, NW Calgary. O dono já viu e gostou dos materiais (vídeo da prévia da homepage). Oferta extra: sessão de fotos dos pratos do menu.' }),
     lead({ id: 'l-everclean', company: 'Ever Clean Services', country: 'Canadá', city: 'Calgary', segment: 'Serviços de limpeza',
-      service_interest: 'Websites', stage: 'negociacao', value_estimate: 3500, currency: 'CAD', last_contact_at: T0,
+      service_interest: 'Websites', stage: 'decisao', value_estimate: 3500, currency: 'CAD', last_contact_at: T0,
       next_action: 'Retomar o contato', next_action_date: '2026-12-01',
       notes: 'Mockup apresentado e aprovado, mas o cliente ainda não vai fechar o serviço. Referência visual: site Di Miranda.' }),
     lead({ id: 'l-royal', company: 'Royal LePage', country: 'Canadá', city: '', segment: 'Imobiliária',
@@ -145,15 +165,21 @@ export function seedData() {
       next_action: 'Primeiro contato', next_action_date: '2026-11-26', notes: 'Ainda não contatado.' }),
   ];
 
-  const task = (o) => ({ kind: 'tarefa', due_time: '', done: false, done_at: null, owner_id: p.isabel.id, created_by: p.kim.id, created_at: T0, updated_at: T0, notes: '', ...o });
+  // Cada lead ativo tem uma tarefa obrigatória da etapa atual.
+  const task = (o) => ({
+    kind: 'tarefa', due_time: '', done: false, done_at: null, mandatory: true, event: 'importacao', notes: '',
+    created_by: p.kim.id, created_at: T0, updated_at: T0, ...o,
+    owner_id: ({ isabel: p.isabel.id, kim: p.kim.id, felipe: p.felipe.id, ikf: p.isabel.id, kf: p.kim.id })[o.assignee],
+    history: [{ at: T0, by: p.kim.id, action: 'created', to: o.assignee, due: o.due_date, note: 'Importado da tabela de status de 19 Nov 2026' }],
+  });
+  const FU = 'Verificar resposta e enviar o E-mail de Follow-up Institucional, se não houver resposta';
   const tasks = [
-    task({ id: 't-1', lead_id: 'l-smandych', title: 'Conversa presencial com a Team Smandych', kind: 'reuniao', due_date: '2026-11-21', owner_id: p.kim.id }),
-    task({ id: 't-2', lead_id: 'l-stonewall', title: 'Reunião com o Stonewall Pub', kind: 'reuniao', due_date: '2026-11-21', owner_id: p.kim.id }),
-    task({ id: 't-3', lead_id: 'l-stonewall', title: 'Enviar proposta formal ao Stonewall Pub', kind: 'followup', due_date: '2026-11-23' }),
-    task({ id: 't-4', lead_id: 'l-banana', title: 'Follow-up do primeiro email (Banana Verde)', kind: 'followup', due_date: '2026-11-24' }),
-    task({ id: 't-5', lead_id: 'l-diz', title: 'Follow-up do primeiro email para a Cinara', kind: 'followup', due_date: '2026-11-24' }),
-    task({ id: 't-6', lead_id: 'l-royal', title: 'Primeiro contato com a Royal LePage', kind: 'tarefa', due_date: '2026-11-26' }),
-    task({ id: 't-7', lead_id: 'l-everclean', title: 'Retomar contato com a Ever Clean', kind: 'followup', due_date: '2026-12-01' }),
+    task({ id: 't-1', lead_id: 'l-banana', stage: 'apresentacao', title: FU, kind: 'followup', assignee: 'isabel', due_date: '2026-11-23' }),
+    task({ id: 't-2', lead_id: 'l-diz', stage: 'apresentacao', title: FU, kind: 'followup', assignee: 'isabel', due_date: '2026-11-23' }),
+    task({ id: 't-3', lead_id: 'l-smandych', stage: 'r3', title: 'Realizar a R3 (diagnóstico) e registrar a reunião', kind: 'reuniao', assignee: 'kim', due_date: '2026-11-21', notes: 'Conversa presencial com o Kim.' }),
+    task({ id: 't-4', lead_id: 'l-stonewall', stage: 'r3', title: 'Realizar a R3 (diagnóstico) e registrar a reunião', kind: 'reuniao', assignee: 'kim', due_date: '2026-11-21' }),
+    task({ id: 't-5', lead_id: 'l-everclean', stage: 'decisao', title: 'Retomar contato e obter posicionamento sobre a proposta', kind: 'followup', assignee: 'isabel', due_date: '2026-12-01' }),
+    task({ id: 't-6', lead_id: 'l-royal', stage: 'novo', title: 'Analisar site e preparar o E-mail de Apresentação Institucional', kind: 'tarefa', assignee: 'isabel', due_date: '2026-11-20' }),
   ];
 
   const it = (id, lead_id, type, summary) => ({ id, lead_id, type, summary, at: T0, user_id: p.kim.id, created_at: T0 });
@@ -165,7 +191,7 @@ export function seedData() {
     it('i-5', 'l-everclean', 'reuniao', 'Mockup apresentado e aprovado; o cliente ainda não vai fechar o serviço. (Registrado na importação.)'),
   ];
 
-  return { profiles, leads, interactions, tasks, services, proposals: [], contracts: [], files: [], audit_log: [] };
+  return { version: 2, profiles, leads, interactions, tasks, services, proposals: [], contracts: [], files: [], audit_log: [] };
 }
 
 export const TABLE_LABELS = {
@@ -183,5 +209,6 @@ export const FIELD_LABELS = {
   value: 'valor', monthly_value: 'valor mensal', start_date: 'início', end_date: 'término', project_owner_id: 'responsável pelo projeto',
   project_status: 'status do projeto', role: 'permissão', active: 'ativo', name: 'nome', price_brl: 'preço BRL',
   price_cad: 'preço CAD', price_eur: 'preço EUR', unit: 'cobrança', category: 'categoria', summary: 'resumo', type: 'tipo',
-  location: 'local', number: 'número',
+  location: 'local', number: 'número', urgency: 'urgência', interest: 'interesse confirmado', closed_at: 'encerramento',
+  assignee: 'responsável', mandatory: 'obrigatória', history: 'histórico', event: 'evento',
 };

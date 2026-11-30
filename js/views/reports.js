@@ -1,9 +1,10 @@
 // Relatórios e exportação (CSV com ";" que abre direto no Excel).
 
 import { store } from '../store.js';
-import { COUNTRIES, SERVICE_CATEGORIES, LOST_REASONS, stageLabel, interactionLabel, proposalStatusLabel, projectStatusLabel, taskKindLabel } from '../data.js';
+import { OPEN_STAGES, COUNTRIES, SERVICE_CATEGORIES, LOST_REASONS, stageLabel, interactionLabel, proposalStatusLabel, projectStatusLabel, taskKindLabel } from '../data.js';
 import { localDate, esc, icon, opts, money, moneyTotals, totalsText, toCSV, downloadBlob, todayStr, toast, $, $$ } from '../ui.js';
 import { proposalTotal, proposalMonthly } from '../forms.js';
+import { assigneeLabel } from '../flow-rules.js';
 import { PERIODS, periodRange, inRange } from './dashboard.js';
 
 const state = { period: 'year', country: '' };
@@ -11,7 +12,7 @@ const state = { period: 'year', country: '' };
 export function render(el, { refresh }) {
   const range = periodRange(state.period);
   const leads = store.all('leads').filter((l) => !state.country || l.country === state.country);
-  const won = leads.filter((l) => l.stage === 'ganho' && inRange(l.won_at, range));
+  const won = leads.filter((l) => l.won_at && l.stage !== 'perdido' && inRange(l.won_at, range));
   const lost = leads.filter((l) => l.stage === 'perdido' && inRange(l.lost_at, range));
 
   // vendas por mês
@@ -26,18 +27,18 @@ export function render(el, { refresh }) {
   const monthKeys = Object.keys(months).sort();
   const byCountry = COUNTRIES.map((c) => {
     const ls = leads.filter((l) => l.country === c);
-    return { c, leads: ls.length, clients: ls.filter((l) => l.status === 'cliente').length, open: totalsText(moneyTotals(ls.filter((l) => !['ganho', 'perdido'].includes(l.stage)), 'value_estimate')) };
+    return { c, leads: ls.length, clients: ls.filter((l) => l.status === 'cliente').length, open: totalsText(moneyTotals(ls.filter((l) => OPEN_STAGES.includes(l.stage)), 'value_estimate')) };
   });
   const byService = SERVICE_CATEGORIES.map((s) => {
-    const ls = leads.filter((l) => l.service_interest === s && !['ganho', 'perdido'].includes(l.stage));
+    const ls = leads.filter((l) => l.service_interest === s && OPEN_STAGES.includes(l.stage));
     return { s, n: ls.length, v: totalsText(moneyTotals(ls, 'value_estimate')) };
   });
   const byOwner = store.all('profiles').map((p) => {
     const ls = leads.filter((l) => l.owner_id === p.id);
-    const w = ls.filter((l) => l.stage === 'ganho' && inRange(l.won_at, range)).length;
+    const w = ls.filter((l) => l.won_at && l.stage !== 'perdido' && inRange(l.won_at, range)).length;
     const lo = ls.filter((l) => l.stage === 'perdido' && inRange(l.lost_at, range)).length;
     const acts = store.all('interactions').filter((i) => i.user_id === p.id && inRange(i.at, range)).length;
-    return { p, total: ls.length, open: ls.filter((l) => !['ganho', 'perdido'].includes(l.stage)).length, w, lo, conv: w + lo ? Math.round((w / (w + lo)) * 100) + '%' : '—', acts };
+    return { p, total: ls.length, open: ls.filter((l) => OPEN_STAGES.includes(l.stage)).length, w, lo, conv: w + lo ? Math.round((w / (w + lo)) * 100) + '%' : '—', acts };
   }).filter((r) => r.total || r.acts);
   const reasons = LOST_REASONS.map((r) => ({ r, n: lost.filter((l) => l.lost_reason === r).length })).filter((x) => x.n);
   const maxR = Math.max(1, ...reasons.map((x) => x.n));
@@ -91,12 +92,12 @@ const COLS = {
   leads: [
     ['Empresa', 'company'], ['Responsável na empresa', 'contact_name'], ['Telefone', 'phone'], ['WhatsApp', 'whatsapp'], ['E-mail', 'email'],
     ['País', 'country'], ['Cidade', 'city'], ['Segmento', 'segment'], ['Serviço de interesse', 'service_interest'], ['Origem', 'source'],
-    ['Responsável', (r) => name(r.owner_id)], ['Etapa', (r) => stageLabel(r.stage)], ['Status', 'status'], ['Valor estimado', 'value_estimate'], ['Moeda', 'currency'],
+    ['Responsável', (r) => name(r.owner_id)], ['Etapa', (r) => stageLabel(r.stage)], ['Status', 'status'], ['Valor estimado', 'value_estimate'], ['Moeda', 'currency'], ['Urgência', 'urgency'],
     ['Último contato', (r) => (r.last_contact_at || '').slice(0, 10)], ['Próxima ação', 'next_action'], ['Data próxima ação', 'next_action_date'],
     ['Motivo da perda', 'lost_reason'], ['Cadastrado em', (r) => (r.created_at || '').slice(0, 10)], ['Anotações', 'notes'],
   ],
   interactions: [['Data', (r) => (r.at || '').slice(0, 16).replace('T', ' ')], ['Cliente', (r) => company(r.lead_id)], ['Tipo', (r) => interactionLabel(r.type)], ['Resumo', 'summary'], ['Registrado por', (r) => name(r.user_id)]],
-  tasks: [['Título', 'title'], ['Tipo', (r) => taskKindLabel(r.kind)], ['Cliente', (r) => company(r.lead_id)], ['Data', 'due_date'], ['Hora', 'due_time'], ['Responsável', (r) => name(r.owner_id)], ['Concluída', (r) => (r.done ? 'sim' : 'não')]],
+  tasks: [['Título', 'title'], ['Obrigatória', (r) => (r.mandatory ? 'sim' : 'não')], ['Etapa', (r) => (r.stage ? stageLabel(r.stage) : '')], ['Tipo', (r) => taskKindLabel(r.kind)], ['Cliente', (r) => company(r.lead_id)], ['Data', 'due_date'], ['Hora', 'due_time'], ['Responsável', (r) => assigneeLabel(r.assignee) !== '—' ? assigneeLabel(r.assignee) : name(r.owner_id)], ['Concluída', (r) => (r.done ? 'sim' : 'não')], ['Concluída em', (r) => (r.done_at || '').slice(0, 10)]],
   proposals: [['Número', 'number'], ['Cliente', (r) => company(r.lead_id)], ['Título', 'title'], ['Status', (r) => proposalStatusLabel(r.status)], ['Moeda', 'currency'], ['Total único', (r) => proposalTotal(r)], ['Total mensal', (r) => proposalMonthly(r)], ['Envio', 'sent_at'], ['Validade', 'valid_until']],
   contracts: [['Cliente', (r) => company(r.lead_id)], ['Serviços', 'services'], ['Valor', 'value'], ['Mensal', 'monthly_value'], ['Moeda', 'currency'], ['Início', 'start_date'], ['Término', 'end_date'], ['Responsável pelo projeto', (r) => name(r.project_owner_id)], ['Status do projeto', (r) => projectStatusLabel(r.project_status)]],
   services: [['Serviço', 'name'], ['Categoria', 'category'], ['Cobrança', 'unit'], ['BRL', 'price_brl'], ['CAD', 'price_cad'], ['EUR', 'price_eur'], ['Ativo', (r) => (r.active !== false ? 'sim' : 'não')]],

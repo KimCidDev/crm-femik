@@ -8,6 +8,18 @@ CRM próprio da Femik: leads e clientes, funil de vendas (Kanban), histórico de
   - **Demonstração** (padrão): os dados ficam no próprio aparelho (localStorage). Serve para testar já, sem conta nenhuma.
   - **Supabase**: login individual, dados partilhados pela equipe em tempo real, anexos no Storage.
 
+## Fluxo comercial (v0.2)
+
+O CRM segue o "Fluxo comercial Femik" e o procedimento "Tarefas obrigatórias, responsáveis configuráveis":
+
+- **14 etapas**: 01 Novo lead · 02 Apresentação Institucional enviada · 03 Follow-up Institucional enviado · 04 R3 agendada / diagnóstico · 05 Aguardando formulário R3 · 06 Formulário completo · 07 Escopo em preparação · 08 R4 agendada · 09 Proposta em negociação · 10 Aguardando decisão · 11 Ganho / contrato pendente · 12 Em execução · 13 Fechamento e pós-venda · 14 Perdido / sem retorno.
+- **Gatilhos**: o lead avança pelo botão **Registrar evento** (e-mail enviado, resposta, R3, formulário, R4, aprovação, contrato, entrega). Cada gatilho conclui a tarefa atual e cria a **próxima tarefa obrigatória**, com responsável sugerido e prazo calculado (dias úteis, corridos ou conforme a urgência).
+- **Responsáveis**: Isabel · Kim · Felipe · Isabel, Kim e Felipe · Kim e Felipe. O CRM sugere; quem registra pode trocar, mas a escolha é obrigatória.
+- **Sem pular etapas**: o funil só aceita o arraste para uma etapa alcançável por um gatilho; concluir uma tarefa obrigatória abre o registro do evento; no banco, um índice único impede duas tarefas obrigatórias pendentes no mesmo lead.
+- **Exceções**: sem resposta (data de revisão), formulário pendente (lembrete), ajustes na proposta (volta ao escopo, pode exigir nova R4), reprogramação da execução (com motivo), perdido (motivo obrigatório, encerramento e reabertura).
+- **Histórico**: cada tarefa guarda quem criou, para quem foi, transferências, mudanças de prazo e conclusão. Cada evento entra no histórico de atendimento do lead.
+- As regras ficam em `js/flow-rules.js` (etapas, gatilhos, prazos) e a interface em `js/flow.js`.
+
 ## Publicar no GitHub Pages
 
 1. Crie o repositório (sugestão: `KimCidDev/crm-femik`) e envie estes arquivos para a branch `main`.
@@ -20,18 +32,17 @@ CRM próprio da Femik: leads e clientes, funil de vendas (Kanban), histórico de
 1. Crie a conta em supabase.com com o e-mail da Femik e um projeto novo (região sugerida: `us-east` ou `ca-central`).
 2. **SQL Editor → New query**: cole o conteúdo de `supabase/schema.sql` e rode. Ele cria as tabelas, as permissões (RLS), o registro de alterações, o tempo real e o bucket privado `documentos`.
 3. **Authentication → URL Configuration**: em *Site URL* coloque o endereço do GitHub Pages; em *Redirect URLs* adicione o mesmo endereço.
-4. **Authentication → Users → Invite user**: convide primeiro o Kim (o primeiro usuário vira **administrador** automaticamente), depois Isabel e Felipe.
+4. **Authentication → Users → Invite user**: convide kim@femik.ca, isabel@femik.ca e felipe@femik.ca. O e-mail **kim@femik.ca vira administrador automaticamente** e é o único que pode ser administrador (regra no banco); os outros entram como **Equipe**.
 5. **Project Settings → API**: copie a *Project URL* e a chave *anon public* para `js/config.js` (`SUPABASE_URL` e `SUPABASE_ANON_KEY`). A chave anon é pública por desenho; a segurança vem das políticas RLS.
-6. Entre como Kim, ajuste as permissões em **Equipe e serviços** (Isabel → Comercial, Felipe → Dados e análise) e use **Configurações → Importar dados iniciais** para carregar os 6 leads, as tarefas e o catálogo de serviços.
+6. Entre como Kim e use **Configurações → Importar dados iniciais** para carregar os leads, as tarefas obrigatórias e o catálogo de serviços. A partir daí, todos trabalham no mesmo banco: cada alteração é gravada na hora e aparece em tempo real para quem estiver com o CRM aberto.
 
 ## Permissões
 
 | Permissão | Pode |
 |---|---|
-| Administrador | Tudo, incluindo equipe, catálogo de serviços, excluir e anonimizar |
-| Comercial | Criar e editar leads, histórico, tarefas, propostas, contratos e documentos |
-| Dados e análise | Ver tudo, relatórios e exportações; editar as próprias tarefas |
-| Técnico | Ver tudo; atualizar o status dos projetos e as próprias tarefas |
+| Administrador (só o Kim) | Tudo: usuários, catálogo de serviços, excluir registros, anonimizar, corrigir etapas |
+| Equipe (Isabel, Felipe) | Cadastrar leads, registrar eventos, concluir e transferir tarefas, propostas, contratos e documentos. Não exclui nem gere usuários |
+| Somente leitura | Ver tudo, relatórios e exportações; editar as próprias tarefas |
 
 As mesmas regras valem no navegador e no banco (RLS), por isso não dá para contorná-las pelo console.
 

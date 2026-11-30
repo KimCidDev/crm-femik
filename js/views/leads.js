@@ -10,13 +10,18 @@ import {
   esc, icon, opts, money, fmtDate, fmtDateTime, relDays, daysSince, todayStr, avatar, toast, confirmDialog,
   emptyState, waLink, onlyDigits, $, $$,
 } from '../ui.js';
-import { leadForm, interactionForm, taskForm, lostForm, contractForm, proposalTotalText } from '../forms.js';
+import { leadForm, interactionForm, taskForm, contractForm, proposalTotalText } from '../forms.js';
+import { assigneeLabel, availableEvents } from '../flow-rules.js';
+import { openMandatory, openEventDialog, transferDialog, historyDialog, stageTaskDialog, assigneeAvatars } from '../flow.js';
 import { taskItem, bindTaskList } from './tasks.js';
 import { newProposal } from './proposals.js';
 
 const filters = { q: '', stage: '', country: '', owner: '', status: '' };
 
-export function stageChip(stage) { return `<span class="stage stage-${stage}">${esc(stageLabel(stage))}</span>`; }
+export function stageChip(stage, closed) {
+  const s = STAGES.find((x) => x.id === stage) || {};
+  return `<span class="stage stage-${stage} ph-${s.phase || ''}">${esc(s.n || '')} · ${esc(stageLabel(stage))}${closed ? ' · encerrado' : ''}</span>`;
+}
 
 // --- lista -----------------------------------------------------------------
 export function renderList(el, { navigate, refresh }) {
@@ -42,16 +47,17 @@ export function renderList(el, { navigate, refresh }) {
     </div>
     <div class="card table-card">
       ${rows.length ? `<table class="list">
-        <thead><tr><th>Empresa</th><th>Etapa</th><th>País</th><th>Responsável</th><th>Último contato</th><th>Próxima ação</th><th class="num">Valor</th></tr></thead>
+        <thead><tr><th>Empresa</th><th>Etapa</th><th>País</th><th>Responsável</th><th>Último contato</th><th>Próxima tarefa</th><th class="num">Valor</th></tr></thead>
         <tbody>${rows.map((l) => {
-          const late = l.next_action_date && l.next_action_date < today && !['ganho', 'perdido'].includes(l.stage);
+          const must = openMandatory(l.id)[0];
+          const late = must && must.due_date < today;
           return `<tr data-id="${l.id}" tabindex="0">
             <td data-l="Empresa"><strong>${esc(l.company)}</strong>${l.status === 'cliente' ? ' <span class="chip chip-ok">Cliente</span>' : ''}<div class="muted small">${esc(l.contact_name || l.segment || '')}</div></td>
-            <td data-l="Etapa">${stageChip(l.stage)}</td>
+            <td data-l="Etapa">${stageChip(l.stage, l.closed_at)}</td>
             <td data-l="País">${esc([l.city, l.country].filter(Boolean).join(', '))}</td>
             <td data-l="Responsável">${esc(store.profileName(l.owner_id))}</td>
             <td data-l="Último contato">${l.last_contact_at ? esc(relDays(l.last_contact_at)) : '<span class="muted">nunca</span>'}</td>
-            <td data-l="Próxima ação" class="${late ? 'late-text' : ''}">${esc(l.next_action || '—')}${l.next_action_date ? `<div class="small">${fmtDate(l.next_action_date, false)}</div>` : ''}</td>
+            <td data-l="Próxima tarefa" class="${late ? 'late-text' : ''}">${must ? `${esc(must.title)}<div class="small">${esc(assigneeLabel(must.assignee))} · ${fmtDate(must.due_date, false)}</div>` : l.closed_at ? '<span class="muted">encerrado</span>' : '<span class="late-text">sem tarefa</span>'}</td>
             <td data-l="Valor" class="num">${money(l.value_estimate, l.currency)}</td></tr>`;
         }).join('')}</tbody></table>` : emptyState('Nenhum lead encontrado com estes filtros.')}
     </div>`;
@@ -85,26 +91,29 @@ export function renderDetail(el, { params, navigate, refresh }) {
     documentos: store.byLead('files', lead.id).length,
   };
   const wa = lead.whatsapp || lead.phone;
+  const evs = availableEvents(lead, openMandatory(lead.id)[0]);
+  const cur = STAGES.findIndex((s) => s.id === lead.stage);
 
   el.innerHTML = `
     <header class="detail-head">
       <a class="back" href="#/leads">${icon('back')}<span>Leads</span></a>
       <div class="detail-title">
         <h1>${esc(lead.company)}</h1>
-        <div class="detail-sub">${stageChip(lead.stage)} ${lead.status === 'cliente' ? '<span class="chip chip-ok">Cliente ativo</span>' : ''}
+        <div class="detail-sub">${stageChip(lead.stage, lead.closed_at)} ${lead.status === 'cliente' ? '<span class="chip chip-ok">Cliente</span>' : ''}
           <span class="muted">${esc([lead.contact_name, lead.city, lead.country].filter(Boolean).join(' · '))}</span></div>
       </div>
       <div class="quick">
         ${wa ? `<a class="qbtn wa" href="${esc(waLink(wa, lead.contact_name ? `Olá ${lead.contact_name}, ` : 'Olá, '))}" target="_blank" rel="noopener">${icon('whatsapp')}<span>WhatsApp</span></a>` : ''}
         ${lead.phone ? `<a class="qbtn" href="tel:+${esc(onlyDigits(lead.phone))}">${icon('phone')}<span>Ligar</span></a>` : ''}
         ${lead.email ? `<a class="qbtn" href="mailto:${esc(lead.email)}">${icon('mail')}<span>E-mail</span></a>` : ''}
-        ${canEdit ? `<button class="qbtn" id="log">${icon('history')}<span>Registrar</span></button>` : ''}
-        ${store.can('task') ? `<button class="qbtn" id="meet">${icon('calendar')}<span>Reunião</span></button>` : ''}
+        ${canEdit && evs.length ? `<button class="qbtn primary" id="event">${icon('check')}<span>Registrar evento</span></button>` : ''}
+        ${canEdit ? `<button class="qbtn" id="log">${icon('history')}<span>Anotar atendimento</span></button>` : ''}
       </div>
     </header>
-    ${canEdit ? `<div class="stage-bar" role="group" aria-label="Etapa do funil">
-      ${STAGES.map((s) => `<button class="${s.id === lead.stage ? 'on' : ''} sb-${s.id}" data-stage="${s.id}">${esc(s.label)}</button>`).join('')}
-    </div>` : ''}
+    <ol class="stepper" aria-label="Etapas do fluxo">
+      ${STAGES.filter((s) => s.id !== 'perdido').map((s, i) => `<li class="${lead.stage === 'perdido' ? '' : i < cur ? 'past' : i === cur ? 'now' : ''}" title="${esc(s.n)} · ${esc(s.label)}"><span>${esc(s.n)}</span></li>`).join('')}
+      ${lead.stage === 'perdido' ? '<li class="now lost" title="14 · Perdido / sem retorno"><span>14</span></li>' : ''}
+    </ol>
     <nav class="tabs" role="tablist">
       ${TABS.map(([id, label]) => `<a role="tab" href="#/lead/${lead.id}/${id}" class="${tab === id ? 'on' : ''}" aria-selected="${tab === id}">${label}${counts[id] ? ` <span class="count">${counts[id]}</span>` : ''}</a>`).join('')}
     </nav>
@@ -114,20 +123,14 @@ export function renderDetail(el, { params, navigate, refresh }) {
   ({ resumo: tabResumo, historico: tabHistorico, tarefas: tabTarefas, propostas: tabPropostas, documentos: tabDocumentos, alteracoes: tabAlteracoes }[tab] || tabResumo)(body, lead, { navigate, refresh });
 
   const log = $('#log', el); if (log) log.addEventListener('click', () => interactionForm(lead.id, { onSaved: refresh }));
-  const meet = $('#meet', el); if (meet) meet.addEventListener('click', () => taskForm(null, { leadId: lead.id, kind: 'reuniao', onSaved: refresh }));
-  $$('.stage-bar button', el).forEach((b) => b.addEventListener('click', async () => {
-    const s = b.dataset.stage;
-    if (s === lead.stage) return;
-    if (s === 'perdido') return lostForm(lead.id, { onSaved: refresh });
-    if (s === 'ganho') return contractForm(lead.id, null, { fromWin: true, onSaved: refresh });
-    try { await store.moveStage(lead.id, s); toast(`Etapa: ${stageLabel(s)}`); refresh(); } catch (err) { toast(err.message, 'err'); }
-  }));
+  const evb = $('#event', el); if (evb) evb.addEventListener('click', () => openEventDialog(lead.id, { onDone: refresh }));
 }
 
 function info(label, value) { return `<div class="info"><dt>${esc(label)}</dt><dd>${value || '<span class="muted">—</span>'}</dd></div>`; }
 
 function tabResumo(body, lead, { navigate, refresh }) {
   const contract = store.byLead('contracts', lead.id)[0];
+  const must = openMandatory(lead.id)[0];
   const since = daysSince(lead.last_contact_at);
   body.innerHTML = `
     <div class="cols">
@@ -153,9 +156,19 @@ function tabResumo(body, lead, { navigate, refresh }) {
         ${lead.notes ? `<h3 class="sub-title">Anotações</h3><p class="notes">${esc(lead.notes)}</p>` : ''}
       </section>
       <div class="stack">
-        <section class="card">
-          <h2 class="sec-title">Próxima ação</h2>
-          ${lead.next_action ? `<p class="next-big">${esc(lead.next_action)}</p><p class="muted">${lead.next_action_date ? `${fmtDate(lead.next_action_date)} · ${esc(relDays(lead.next_action_date))}` : 'Sem data'}</p>` : emptyState('Nenhuma próxima ação definida.')}
+        <section class="card must-card">
+          <h2 class="sec-title">${icon('tarefas')}<span>Próxima tarefa obrigatória</span></h2>
+          ${must ? `<p class="next-big">${esc(must.title)}</p>
+            <div class="must-meta">${assigneeAvatars(must)}<span><b>${esc(assigneeLabel(must.assignee))}</b> · ${fmtDate(must.due_date)}${must.due_time ? ` ${esc(must.due_time)}` : ''}
+              <span class="${must.due_date < todayStr() ? 'late-text' : 'muted'}">(${esc(relDays(must.due_date))})</span></span></div>
+            <div class="row-btns">
+              ${store.can('edit') ? '<button class="btn btn-primary btn-sm" id="m-event">Concluir: registrar evento</button>' : ''}
+              ${store.can('edit') ? '<button class="btn btn-ghost btn-sm" id="m-transfer">Transferir</button>' : ''}
+              <button class="btn btn-ghost btn-sm" id="m-history">Histórico</button>
+            </div>`
+          : lead.closed_at ? `<p class="muted">Oportunidade encerrada em ${fmtDate(lead.closed_at)}. Não há próxima etapa ativa.</p>${lead.stage === 'perdido' && store.can('edit') ? '<button class="btn btn-ghost btn-sm" id="m-event">Reabrir</button>' : ''}`
+          : `<p class="late-text">Esta etapa está sem tarefa obrigatória.</p>${store.can('edit') ? '<button class="btn btn-primary btn-sm" id="m-create">Criar a tarefa da etapa</button>' : ''}`}
+          ${store.can('admin') ? '<div class="row-btns"><button class="link" id="m-fix">Corrigir etapa (administrador)</button></div>' : ''}
         </section>
         ${lead.status === 'cliente' || contract ? `<section class="card">
           <div class="card-head"><h2 class="sec-title">Contrato</h2>
@@ -177,6 +190,11 @@ function tabResumo(body, lead, { navigate, refresh }) {
       </div>
     </div>`;
   const ed = $('#edit', body); if (ed) ed.addEventListener('click', () => leadForm(lead, { onSaved: refresh }));
+  const me = $('#m-event', body); if (me) me.addEventListener('click', () => openEventDialog(lead.id, { onDone: refresh }));
+  const mt = $('#m-transfer', body); if (mt) mt.addEventListener('click', () => transferDialog(must, { onDone: refresh }));
+  const mh = $('#m-history', body); if (mh) mh.addEventListener('click', () => historyDialog(must));
+  const mc = $('#m-create', body); if (mc) mc.addEventListener('click', () => stageTaskDialog(lead, { onDone: refresh }));
+  const mf = $('#m-fix', body); if (mf) mf.addEventListener('click', () => stageTaskDialog(lead, { admin: true, onDone: refresh }));
   const ec = $('#edit-contract', body); if (ec) ec.addEventListener('click', () => contractForm(lead.id, contract, { onSaved: refresh }));
   const ac = $('#add-contract', body); if (ac) ac.addEventListener('click', () => contractForm(lead.id, null, { onSaved: refresh }));
   const an = $('#anon', body);
@@ -207,10 +225,10 @@ function tabHistorico(body, lead, { refresh }) {
 }
 
 function tabTarefas(body, lead, { refresh }) {
-  const tasks = store.byLead('tasks', lead.id).sort((a, b) => (a.done - b.done) || a.due_date.localeCompare(b.due_date));
+  const tasks = store.byLead('tasks', lead.id).sort((a, b) => (a.done - b.done) || (a.done ? (b.done_at || '').localeCompare(a.done_at || '') : a.due_date.localeCompare(b.due_date)));
   body.innerHTML = `<section class="card">
     <div class="card-head"><h2 class="sec-title">Tarefas e reuniões</h2>
-      ${store.can('task') ? `<button class="btn btn-primary btn-sm" id="add">${icon('plus')}<span>Nova tarefa</span></button>` : ''}</div>
+      ${store.can('task') ? `<button class="btn btn-ghost btn-sm" id="add">${icon('plus')}<span>Tarefa avulsa</span></button>` : ''}</div>
     ${tasks.length ? `<ul class="tasks" id="tl">${tasks.map((t) => taskItem(t, { showLead: false })).join('')}</ul>` : emptyState('Nenhuma tarefa para este cliente.')}
   </section>`;
   const add = $('#add', body); if (add) add.addEventListener('click', () => taskForm(null, { leadId: lead.id, onSaved: refresh }));

@@ -25,16 +25,28 @@ create table if not exists public.leads (
   country text default '', city text default '', segment text default '',
   service_interest text default '', source text default '',
   owner_id uuid references public.profiles (id) on delete set null,
-  stage text not null default 'novo' check (stage in ('novo','contato','reuniao','diagnostico','proposta','negociacao','ganho','perdido')),
+  stage text not null default 'novo',
   status text not null default 'lead' check (status in ('lead','cliente')),
   lost_reason text default '',
   value_estimate numeric(12,2), currency text default 'BRL' check (currency in ('BRL','CAD','EUR')),
   next_action text default '', next_action_date date,
   notes text default '', consent boolean not null default false,
   stage_changed_at timestamptz default now(), won_at timestamptz, lost_at timestamptz, last_contact_at timestamptz,
+  urgency text not null default 'normal', interest boolean not null default false, closed_at timestamptz,
   created_at timestamptz not null default now(), updated_at timestamptz not null default now(),
   created_by uuid references public.profiles (id) on delete set null, updated_by uuid references public.profiles (id) on delete set null
 );
+-- v0.2: as 14 etapas do fluxo comercial (também atualiza um banco já criado)
+alter table public.leads add column if not exists urgency text not null default 'normal';
+alter table public.leads add column if not exists interest boolean not null default false;
+alter table public.leads add column if not exists closed_at timestamptz;
+update public.leads set stage = case stage when 'contato' then 'apresentacao' when 'reuniao' then 'r3' when 'diagnostico' then 'form_r3' when 'proposta' then 'r4' else stage end
+ where stage in ('contato','reuniao','diagnostico','proposta');
+alter table public.leads drop constraint if exists leads_stage_check;
+alter table public.leads add constraint leads_stage_check check (stage in
+  ('novo','apresentacao','followup','r3','form_r3','form_ok','escopo','r4','negociacao','decisao','ganho','execucao','posvenda','perdido'));
+alter table public.leads drop constraint if exists leads_urgency_check;
+alter table public.leads add constraint leads_urgency_check check (urgency in ('alta','normal','baixa'));
 create index if not exists leads_owner_idx on public.leads (owner_id);
 create index if not exists leads_stage_idx on public.leads (stage);
 
@@ -56,9 +68,22 @@ create table if not exists public.tasks (
   due_date date not null, due_time text default '',
   owner_id uuid references public.profiles (id) on delete set null,
   done boolean not null default false, done_at timestamptz, notes text default '',
+  assignee text default '', mandatory boolean not null default false, stage text, event text, history jsonb not null default '[]'::jsonb,
   created_at timestamptz not null default now(), updated_at timestamptz not null default now(), created_by uuid, updated_by uuid
 );
+alter table public.tasks add column if not exists assignee text default '';
+alter table public.tasks add column if not exists mandatory boolean not null default false;
+alter table public.tasks add column if not exists stage text;
+alter table public.tasks add column if not exists event text;
+alter table public.tasks add column if not exists history jsonb not null default '[]'::jsonb;
+alter table public.tasks drop constraint if exists tasks_assignee_check;
+alter table public.tasks add constraint tasks_assignee_check check (assignee in ('', 'isabel', 'kim', 'felipe', 'ikf', 'kf'));
+alter table public.tasks drop constraint if exists tasks_mandatory_assignee_check;
+alter table public.tasks add constraint tasks_mandatory_assignee_check check (not mandatory or assignee <> '');
 create index if not exists tasks_owner_idx on public.tasks (owner_id, done, due_date);
+-- Não pular etapas: no máximo UMA tarefa obrigatória pendente por lead.
+-- Se duas pessoas registrarem um evento ao mesmo tempo, a segunda recebe erro em vez de duplicar.
+create unique index if not exists tasks_one_open_mandatory on public.tasks (lead_id) where mandatory and not done;
 
 -- --- catálogo de serviços -----------------------------------------------------
 create table if not exists public.services (
@@ -156,19 +181,37 @@ begin
   return coalesce(new, old);
 end $$;
 
--- perfil automático para cada novo usuário; o primeiro vira administrador
+-- Administração só para o Kim: o e-mail do administrador fica fixo aqui.
+create or replace function public.crm_admin_email() returns text language sql immutable as $$ select 'kim@femik.ca'::text $$;
+
+-- perfil automático para cada novo usuário: o Kim vira administrador; os outros, Equipe
 create or replace function public.crm_new_user() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
   insert into public.profiles (id, email, name, role)
   values (
     new.id, coalesce(new.email, ''),
-    coalesce(new.raw_user_meta_data ->> 'name', split_part(coalesce(new.email, ''), '@', 1)),
-    case when exists (select 1 from public.profiles) then 'tecnico' else 'admin' end
+    coalesce(new.raw_user_meta_data ->> 'name', initcap(split_part(coalesce(new.email, ''), '@', 1))),
+    case when lower(coalesce(new.email, '')) = public.crm_admin_email() then 'admin' else 'comercial' end
   )
   on conflict (id) do nothing;
   return new;
 end $$;
+
+-- ninguém além do Kim pode ter a permissão de administrador
+create or replace function public.crm_guard_admin() returns trigger
+language plpgsql as $$
+begin
+  if new.role = 'admin' and lower(new.email) <> public.crm_admin_email() then
+    raise exception 'Só o Kim (%) pode ser administrador.', public.crm_admin_email();
+  end if;
+  if tg_op = 'UPDATE' and lower(old.email) = public.crm_admin_email() and (new.role <> 'admin' or not new.active) then
+    raise exception 'O administrador não pode ser rebaixado nem desativado.';
+  end if;
+  return new;
+end $$;
+drop trigger if exists crm_guard_admin on public.profiles;
+create trigger crm_guard_admin before insert or update on public.profiles for each row execute function public.crm_guard_admin();
 
 drop trigger if exists crm_on_auth_user on auth.users;
 create trigger crm_on_auth_user after insert on auth.users for each row execute function public.crm_new_user();
@@ -188,8 +231,9 @@ alter table public.audit_log enable row level security;
 
 -- =============================================================================
 -- Permissões (RLS)
---   admin: tudo · comercial: escreve no comercial · analista: lê
---   tecnico: lê e atualiza contratos (status do projeto) · todos: as próprias tarefas
+--   admin (só o Kim): tudo, incluindo excluir registros e gerir usuários
+--   comercial (Equipe: Isabel, Felipe): cadastra leads, registra eventos, edita tarefas,
+--     propostas, contratos e documentos; não exclui · analista: lê · todos: as próprias tarefas
 -- =============================================================================
 do $$
 declare t text;
@@ -204,7 +248,7 @@ begin
     execute format('drop policy if exists crm_update on public.%I', t);
     execute format('create policy crm_update on public.%I for update to authenticated using (public.crm_role() in (''admin'',''comercial''))', t);
     execute format('drop policy if exists crm_delete on public.%I', t);
-    execute format('create policy crm_delete on public.%I for delete to authenticated using (public.crm_role() = ''admin'' or (%L = ''files'' and public.crm_role() = ''comercial''))', t, t);
+    execute format('create policy crm_delete on public.%I for delete to authenticated using (public.crm_role() = ''admin'')', t);
   end loop;
 end $$;
 
@@ -216,7 +260,7 @@ create policy crm_update on public.tasks for update to authenticated
   using (public.crm_role() in ('admin','comercial') or owner_id = auth.uid());
 drop policy if exists crm_delete on public.tasks;
 create policy crm_delete on public.tasks for delete to authenticated
-  using (public.crm_role() = 'admin' or created_by = auth.uid());
+  using (public.crm_role() = 'admin' or (created_by = auth.uid() and not mandatory));
 
 drop policy if exists crm_insert on public.contracts;
 create policy crm_insert on public.contracts for insert to authenticated with check (public.crm_role() in ('admin','comercial'));
@@ -230,6 +274,8 @@ create policy crm_write on public.services for all to authenticated using (publi
 
 drop policy if exists crm_update on public.profiles;
 create policy crm_update on public.profiles for update to authenticated using (public.crm_role() = 'admin');
+drop policy if exists crm_delete on public.profiles;
+create policy crm_delete on public.profiles for delete to authenticated using (public.crm_role() = 'admin' and lower(email) <> public.crm_admin_email());
 
 grant usage on schema public to authenticated;
 grant select, insert, update, delete on all tables in schema public to authenticated;
@@ -263,4 +309,4 @@ create policy crm_docs_write on storage.objects for insert to authenticated
   with check (bucket_id = 'documentos' and public.crm_role() in ('admin','comercial'));
 drop policy if exists crm_docs_delete on storage.objects;
 create policy crm_docs_delete on storage.objects for delete to authenticated
-  using (bucket_id = 'documentos' and public.crm_role() in ('admin','comercial'));
+  using (bucket_id = 'documentos' and public.crm_role() = 'admin');

@@ -3,7 +3,9 @@
 import { store } from '../store.js';
 import { STAGES, COUNTRIES, stageLabel } from '../data.js';
 import { esc, icon, opts, money, totalsText, moneyTotals, relDays, todayStr, avatar, toast, $, $$ } from '../ui.js';
-import { leadForm, lostForm, contractForm } from '../forms.js';
+import { leadForm } from '../forms.js';
+import { availableEvents, assigneeLabel } from '../flow-rules.js';
+import { openMandatory, openEventDialog } from '../flow.js';
 
 const filters = { owner: '', country: '', q: '' };
 
@@ -16,19 +18,21 @@ export function render(el, { navigate, refresh }) {
   const today = todayStr();
 
   const card = (l) => {
-    const overdue = l.next_action_date && l.next_action_date < today && !['ganho', 'perdido'].includes(l.stage);
-    return `<article class="kcard" data-id="${l.id}" tabindex="0" aria-label="${esc(l.company)}">
+    const t = openMandatory(l.id)[0];
+    const overdue = t && t.due_date < today;
+    return `<article class="kcard ${l.closed_at ? 'closed' : ''}" data-id="${l.id}" tabindex="0" aria-label="${esc(l.company)}">
       <div class="kcard-top"><strong>${esc(l.company)}</strong>${avatar(store.profile(l.owner_id), 'sm')}</div>
       <div class="kcard-meta">${esc([l.city, l.country].filter(Boolean).join(', '))}</div>
       ${l.value_estimate ? `<div class="kcard-value">${money(l.value_estimate, l.currency)}</div>` : ''}
       ${l.stage === 'perdido' && l.lost_reason ? `<div class="kcard-next">Motivo: ${esc(l.lost_reason)}</div>` : ''}
-      ${l.next_action && !['ganho', 'perdido'].includes(l.stage) ? `<div class="kcard-next ${overdue ? 'late' : ''}">${overdue ? icon('alert') : icon('calendar')}<span>${esc(l.next_action)}${l.next_action_date ? ` · ${esc(relDays(l.next_action_date))}` : ''}</span></div>` : ''}
+      ${t ? `<div class="kcard-next ${overdue ? 'late' : ''}">${overdue ? icon('alert') : icon('tarefas')}<span>${esc(t.title)}<br><b>${esc(assigneeLabel(t.assignee))}</b> · ${esc(relDays(t.due_date))}</span></div>`
+        : l.closed_at ? '<div class="kcard-next">Encerrado</div>' : '<div class="kcard-next late">' + icon('alert') + '<span>Sem tarefa obrigatória</span></div>'}
     </article>`;
   };
 
   el.innerHTML = `
     <header class="page-head">
-      <div><h1>Funil de vendas</h1><p class="muted">${canEdit ? 'Arraste os cards entre as etapas. No celular, toque e segure o card para arrastar.' : 'Visualização do funil.'}</p></div>
+      <div><h1>Funil comercial</h1><p class="muted">${canEdit ? 'As 14 etapas do fluxo Femik. Arraste um card para a etapa seguinte (no celular, toque e segure): o CRM pede o evento e a próxima tarefa. Só são aceitas etapas que o fluxo permite.' : 'Visualização do funil.'}</p></div>
       ${canEdit ? `<button class="btn btn-primary" id="new-lead">${icon('plus')}<span>Novo lead</span></button>` : ''}
     </header>
     <div class="filters">
@@ -40,7 +44,7 @@ export function render(el, { navigate, refresh }) {
       ${STAGES.map((s) => {
         const items = leads.filter((l) => l.stage === s.id).sort((a, b) => (a.next_action_date || '9').localeCompare(b.next_action_date || '9'));
         return `<section class="kcol kcol-${s.id}" data-stage="${s.id}">
-          <header class="kcol-head"><span>${esc(s.label)}</span><b>${items.length}</b></header>
+          <header class="kcol-head"><span><i class="stage-n">${esc(s.n)}</i>${esc(s.label)}</span><b>${items.length}</b></header>
           <div class="kcol-sum">${totalsText(moneyTotals(items, 'value_estimate'))}</div>
           <div class="kcol-body">${items.map(card).join('') || '<div class="kcol-empty">—</div>'}</div>
         </section>`;
@@ -76,13 +80,14 @@ export function render(el, { navigate, refresh }) {
     setTimeout(() => { suppressClick = false; }, 400);
     const lead = store.get('leads', id);
     if (!lead || lead.stage === stage) return;
-    if (stage === 'perdido') return lostForm(id, { onSaved: refresh, onCancel: refresh });
-    if (stage === 'ganho') return contractForm(id, null, { fromWin: true, onSaved: refresh, onCancel: refresh });
-    try {
-      await store.moveStage(id, stage);
-      toast(`${lead.company} → ${stageLabel(stage)}`);
-    } catch (err) { toast(err.message, 'err'); }
-    refresh();
+    // só aceita etapas alcançáveis por um gatilho da etapa atual
+    const evs = availableEvents(lead, openMandatory(id)[0]).filter((e) => e.to === stage);
+    if (!evs.length) {
+      toast(`Não dá para ir direto para "${stageLabel(stage)}". Registre o evento da etapa atual.`, 'err');
+      refresh();
+      return;
+    }
+    openEventDialog(id, { preset: evs.length === 1 ? evs[0].id : undefined, onDone: refresh, onCancel: refresh });
   });
 }
 

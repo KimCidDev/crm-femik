@@ -3,7 +3,9 @@
 import { store } from '../store.js';
 import { PROPOSAL_STATUS, CURRENCIES, proposalStatusLabel, unitLabel } from '../data.js';
 import { esc, icon, opts, money, fmtDate, todayStr, addDays, daysSince, toast, confirmDialog, emptyState, field, openModal, formData, $, $$ } from '../ui.js';
-import { proposalTotal, proposalMonthly, proposalTotalText, contractForm } from '../forms.js';
+import { proposalTotal, proposalMonthly, proposalTotalText } from '../forms.js';
+import { availableEvents } from '../flow-rules.js';
+import { openMandatory, openEventDialog } from '../flow.js';
 
 const LANGS = [{ id: 'pt', label: 'Português' }, { id: 'en', label: 'English' }, { id: 'es', label: 'Español' }];
 const LANG_BY_COUNTRY = { 'Brasil': 'pt', 'Canadá': 'en', 'Espanha': 'es' };
@@ -185,24 +187,32 @@ export function renderEditor(el, { params, navigate, refresh }) {
     if (!items.length) { toast('Adicione pelo menos um serviço antes de enviar.', 'err'); return; }
     try {
       await save({ status: 'enviada', sent_at: form.sent_at.value || todayStr() });
-      if (['novo', 'contato', 'reuniao', 'diagnostico'].includes(lead.stage)) await store.moveStage(lead.id, 'proposta');
       await store.logInteraction(lead.id, 'email', `Proposta ${p.number} enviada — ${proposalTotalText(store.get('proposals', p.id))}.`);
-      await store.insert('tasks', { lead_id: lead.id, title: `Follow-up da proposta ${p.number}`, kind: 'followup', due_date: addDays(todayStr(), 5), due_time: '', owner_id: lead.owner_id || store.user.id, done: false, done_at: null, notes: '' });
-      toast('Proposta marcada como enviada. Follow-up criado para daqui a 5 dias.'); refresh();
+      toast('Proposta marcada como enviada. O próximo passo do fluxo é registrado pelo evento da R4.'); refresh();
     } catch (err) { toast(err.message, 'err'); }
   });
   const acc = $('#accept', el);
   if (acc) acc.addEventListener('click', async () => {
     try {
-      await save({ status: 'aceita' });
-      await store.logInteraction(lead.id, 'nota', `Proposta ${p.number} aceita.`);
-      if (lead.status !== 'cliente') contractForm(lead.id, null, { fromWin: true, onSaved: () => navigate(`#/lead/${lead.id}`), onCancel: refresh });
-      else refresh();
+      await save();
+      // aprovação = gatilho "Aprovou" do fluxo (gera a tarefa do contrato)
+      if (availableEvents(store.get('leads', lead.id), openMandatory(lead.id)[0]).some((e) => e.id === 'aprovou')) {
+        openEventDialog(lead.id, { preset: 'aprovou', onDone: () => navigate(`#/lead/${lead.id}`) });
+      } else {
+        await store.update('proposals', p.id, { status: 'aceita' });
+        await store.logInteraction(lead.id, 'nota', `Proposta ${p.number} aceita.`);
+        toast('Proposta marcada como aceita.'); refresh();
+      }
     } catch (err) { toast(err.message, 'err'); }
   });
   const ref = $('#refuse', el);
   if (ref) ref.addEventListener('click', async () => {
-    try { await save({ status: 'recusada' }); await store.logInteraction(lead.id, 'nota', `Proposta ${p.number} recusada.`); toast('Proposta marcada como recusada.'); refresh(); } catch (err) { toast(err.message, 'err'); }
+    try {
+      await save({ status: 'recusada' });
+      await store.logInteraction(lead.id, 'nota', `Proposta ${p.number} recusada.`);
+      // recusa: o fluxo pede o encerramento com motivo (ou o pedido de ajustes)
+      openEventDialog(lead.id, { preset: 'perdido', onDone: refresh, onCancel: refresh });
+    } catch (err) { toast(err.message, 'err'); }
   });
   const del = $('#del', el);
   if (del) del.addEventListener('click', async () => {

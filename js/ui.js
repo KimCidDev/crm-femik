@@ -42,6 +42,16 @@ export function addDays(dateStr, n) {
   const dt = new Date(y, m - 1, d + n);
   return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
 }
+// Soma dias úteis (segunda a sexta). n = 0 devolve o próprio dia, ou a segunda seguinte se cair no fim de semana.
+export function addBusinessDays(dateStr, n) {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const dt = new Date(y, m - 1, d);
+  const isWeekend = () => dt.getDay() === 0 || dt.getDay() === 6;
+  while (isWeekend()) dt.setDate(dt.getDate() + 1);
+  let left = n;
+  while (left > 0) { dt.setDate(dt.getDate() + 1); if (!isWeekend()) left -= 1; }
+  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+}
 export function fmtDate(v, withYear = true) {
   if (!v) return '—';
   const d = v.length === 10 ? new Date(v + 'T12:00:00') : new Date(v);

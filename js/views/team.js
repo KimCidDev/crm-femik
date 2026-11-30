@@ -4,6 +4,9 @@ import { store } from '../store.js';
 import { ROLES, roleLabel, unitLabel, SERVICE_CATEGORIES } from '../data.js';
 import { esc, icon, opts, money, avatar, toast, field, openModal, formData, confirmDialog, emptyState, $, $$ } from '../ui.js';
 import { serviceForm } from '../forms.js';
+import { OPEN_STAGES } from '../data.js';
+import { taskMembers } from '../flow.js';
+import { membersOf, ASSIGNEES, profileCode } from '../flow-rules.js';
 
 export function render(el, { refresh }) {
   const admin = store.can('admin');
@@ -17,14 +20,14 @@ export function render(el, { refresh }) {
     <section class="card">
       <h2 class="sec-title">Membros da equipe</h2>
       <ul class="people">${people.map((p) => {
-        const leads = store.all('leads').filter((l) => l.owner_id === p.id && !['ganho', 'perdido'].includes(l.stage)).length;
-        const tasks = store.all('tasks').filter((t) => t.owner_id === p.id && !t.done).length;
+        const leads = store.all('leads').filter((l) => l.owner_id === p.id && OPEN_STAGES.includes(l.stage)).length;
+        const tasks = store.all('tasks').filter((t) => !t.done && taskMembers(t).includes(p.id)).length;
         return `<li data-id="${p.id}" class="${p.active === false ? 'inactive' : ''}">
           ${avatar(p, 'lg')}
           <div class="pmain"><strong>${esc(p.name)}</strong>${p.id === store.user.id ? ' <span class="chip">você</span>' : ''}${p.active === false ? ' <span class="chip">desativado</span>' : ''}
             <div class="muted small">${esc([p.email, p.location].filter(Boolean).join(' · '))}</div>
             <div class="small">${leads} lead${leads === 1 ? '' : 's'} em aberto · ${tasks} tarefa${tasks === 1 ? '' : 's'} pendente${tasks === 1 ? '' : 's'}</div></div>
-          <div class="pside">${admin ? `<select data-role aria-label="Permissão" ${p.id === store.user.id ? 'disabled title="Você não pode mudar a sua própria permissão"' : ''}>${opts(ROLES, p.role)}</select>
+          <div class="pside">${admin ? `<select data-role aria-label="Permissão" ${p.id === store.user.id ? 'disabled title="Você não pode mudar a sua própria permissão"' : ''}>${opts(ROLES.filter((r) => r.id !== 'admin' || profileCode(p) === 'kim'), p.role)}</select>
             <button class="icon-btn" data-edit aria-label="Editar">${icon('edit')}</button>` : `<span class="chip">${esc(roleLabel(p.role))}</span>`}</div>
         </li>`;
       }).join('')}</ul>
@@ -75,7 +78,7 @@ function memberForm(p, refresh) {
       ${field('Nome *', `<input name="name" required value="${esc(m.name)}">`)}
       ${field('E-mail', `<input name="email" type="email" value="${esc(m.email)}" ${p && !store.demo ? 'disabled' : ''}>`)}
       ${field('Local', `<input name="location" value="${esc(m.location)}" placeholder="Cidade, país">`)}
-      ${field('Permissão', `<select name="role" ${p && p.id === store.user.id ? 'disabled' : ''}>${opts(ROLES, m.role)}</select>`)}
+      ${field('Permissão', `<select name="role" ${p && p.id === store.user.id ? 'disabled' : ''}>${opts(ROLES.filter((r) => r.id !== 'admin'), m.role)}</select>`, { hint: 'Administrador: só o Kim.' })}
       ${p && p.id !== store.user.id ? `<label class="check full"><input type="checkbox" name="active" ${m.active !== false ? 'checked' : ''}><span>Acesso ativo (desmarque para bloquear a entrada no CRM)</span></label>` : ''}
     </div>`,
     onSubmit: async (form) => {
@@ -104,10 +107,20 @@ function transferForm(refresh) {
     onSubmit: async (form) => {
       const d = formData(form);
       if (d.from === d.to) { toast('Escolha duas pessoas diferentes.', 'err'); return false; }
-      const leads = store.all('leads').filter((l) => l.owner_id === d.from && !['ganho', 'perdido'].includes(l.stage));
-      const tasks = form.tasks.checked ? store.all('tasks').filter((t) => t.owner_id === d.from && !t.done) : [];
+      const leads = store.all('leads').filter((l) => l.owner_id === d.from && OPEN_STAGES.includes(l.stage));
+      // só tarefas individuais da pessoa; as de grupo continuam com o grupo
+      const fromCode = profileCode(store.profile(d.from));
+      const toCode = profileCode(store.profile(d.to));
+      const toAssignee = ASSIGNEES.find((a) => a.codes.length === 1 && a.codes[0] === toCode)?.id;
+      const tasks = form.tasks.checked ? store.all('tasks').filter((t) => !t.done && (t.assignee ? t.assignee === fromCode : t.owner_id === d.from)) : [];
+      const now = new Date().toISOString();
       for (const l of leads) await store.update('leads', l.id, { owner_id: d.to });
-      for (const t of tasks) await store.update('tasks', t.id, { owner_id: d.to });
+      for (const t of tasks) {
+        await store.update('tasks', t.id, {
+          owner_id: d.to, ...(toAssignee ? { assignee: toAssignee } : {}),
+          history: [...(t.history || []), { at: now, by: store.user.id, action: 'reassigned', from: t.assignee, to: toAssignee || t.assignee, note: 'Transferência de carteira' }],
+        });
+      }
       toast(`${leads.length} lead(s) e ${tasks.length} tarefa(s) transferidos.`); refresh();
     },
   });

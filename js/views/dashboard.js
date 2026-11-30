@@ -1,7 +1,9 @@
 // Painel comercial: indicadores, funil, alertas e próximas tarefas.
 
 import { store } from '../store.js';
-import { STAGES, OPEN_STAGES, COUNTRIES } from '../data.js';
+import { STAGES, OPEN_STAGES, NEGOTIATION_STAGES, CLIENT_STAGES, COUNTRIES } from '../data.js';
+import { assigneeLabel } from '../flow-rules.js';
+import { isMine, taskMembers, openMandatory } from '../flow.js';
 import { localDate, esc, icon, opts, money, moneyTotals, totalsText, todayStr, addDays, daysSince, fmtDate, relDays, emptyState, $ } from '../ui.js';
 import { proposalTotalText } from '../forms.js';
 import { taskItem, bindTaskList } from './tasks.js';
@@ -34,10 +36,10 @@ export function render(el, { refresh }) {
   const contracts = store.all('contracts').filter((c) => ids.has(c.lead_id));
 
   const created = leads.filter((l) => inRange(l.created_at, range));
-  const negotiating = leads.filter((l) => OPEN_STAGES.includes(l.stage) && l.stage !== 'novo');
-  const open = leads.filter((l) => OPEN_STAGES.includes(l.stage));
+  const negotiating = leads.filter((l) => NEGOTIATION_STAGES.includes(l.stage));
+  const open = leads.filter((l) => OPEN_STAGES.includes(l.stage) && !l.closed_at);
   const sent = proposals.filter((p) => inRange(p.sent_at, range));
-  const won = leads.filter((l) => l.stage === 'ganho' && inRange(l.won_at, range));
+  const won = leads.filter((l) => l.won_at && l.stage !== 'perdido' && inRange(l.won_at, range));
   const lost = leads.filter((l) => l.stage === 'perdido' && inRange(l.lost_at, range));
   const conv = won.length + lost.length ? Math.round((won.length / (won.length + lost.length)) * 100) : null;
   const periodContracts = contracts.filter((c) => inRange(c.created_at, range));
@@ -47,15 +49,16 @@ export function render(el, { refresh }) {
 
   // alertas
   const today = todayStr();
-  const lateTasks = store.all('tasks').filter((t) => !t.done && t.due_date < today && (!state.owner || t.owner_id === state.owner));
+  const lateTasks = store.all('tasks').filter((t) => !t.done && t.due_date < today && (!state.owner || taskMembers(t).includes(state.owner)) && (!t.lead_id || ids.has(t.lead_id)));
+  const orphan = leads.filter((l) => !l.closed_at && !openMandatory(l.id).length);
   const noReply = proposals.filter((p) => p.status === 'enviada' && p.sent_at && daysSince(p.sent_at) >= 7);
-  const cold = open.filter((l) => { const d = daysSince(l.last_contact_at); return d === null ? daysSince(l.created_at) >= 3 : d >= 14; });
-  const mine = store.all('tasks').filter((t) => !t.done && t.owner_id === store.user.id && t.due_date <= addDays(today, 7))
+  const cold = open.filter((l) => ['novo', 'apresentacao', 'followup', 'decisao'].includes(l.stage) && (() => { const d = daysSince(l.last_contact_at); return d === null ? daysSince(l.created_at) >= 3 : d >= 14; })());
+  const mine = store.all('tasks').filter((t) => !t.done && isMine(t) && t.due_date <= addDays(today, 7))
     .sort((a, b) => (a.due_date + (a.due_time || '99')).localeCompare(b.due_date + (b.due_time || '99'))).slice(0, 6);
 
-  const funnel = STAGES.filter((s) => s.id !== 'perdido').map((s) => ({ ...s, n: leads.filter((l) => l.stage === s.id).length }));
-  const maxN = Math.max(1, ...funnel.map((f) => f.n));
-  const byCountry = COUNTRIES.map((c) => ({ c, n: leads.filter((l) => l.country === c && l.stage !== 'perdido').length }));
+  const funnel = STAGES.filter((s) => s.id !== 'perdido').map((s) => ({ ...s, n: s.n, count: leads.filter((l) => l.stage === s.id && !l.closed_at).length }));
+  const maxN = Math.max(1, ...funnel.map((f) => f.count));
+  const byCountry = COUNTRIES.map((c) => ({ c, n: leads.filter((l) => l.country === c && l.stage !== 'perdido' && !l.closed_at).length }));
   const maxC = Math.max(1, ...byCountry.map((x) => x.n));
   const first = store.user.name.split(' ')[0];
 
@@ -73,7 +76,7 @@ export function render(el, { refresh }) {
       ${kpi('Leads cadastrados', created.length, 'no período')}
       ${kpi('Negociações em andamento', negotiating.length, 'agora')}
       ${kpi('Propostas enviadas', sent.length, 'no período')}
-      ${kpi('Vendas fechadas', won.length, 'no período', 'ok')}
+      ${kpi('Vendas fechadas', won.length, 'aprovadas no período', 'ok')}
       ${kpi('Perdidas', lost.length, 'no período')}
       ${kpi('Taxa de conversão', conv === null ? '—' : conv + '%', 'ganhas ÷ (ganhas + perdidas)')}
       ${kpi('Valor das oportunidades', pipelineValue, 'leads em aberto, por moeda', '', true)}
@@ -82,8 +85,8 @@ export function render(el, { refresh }) {
     <div class="cols">
       <section class="card">
         <h2 class="sec-title">Funil agora</h2>
-        <ul class="hbars">${funnel.map((f) => `<li title="${esc(f.label)}: ${f.n}"><span class="hb-label">${esc(f.label)}</span>
-          <span class="hb-track"><span class="hb-bar ${f.id === 'ganho' ? 'hb-ok' : ''}" style="width:${f.n ? Math.max(4, (f.n / maxN) * 100) : 0}%"></span></span><b>${f.n}</b></li>`).join('')}</ul>
+        <ul class="hbars">${funnel.map((f) => `<li title="${esc(f.n)} ${esc(f.label)}: ${f.count}"><span class="hb-label">${esc(f.n)} · ${esc(f.label)}</span>
+          <span class="hb-track"><span class="hb-bar ${CLIENT_STAGES.includes(f.id) ? 'hb-ok' : ''}" style="width:${f.count ? Math.max(4, (f.count / maxN) * 100) : 0}%"></span></span><b>${f.count}</b></li>`).join('')}</ul>
         <h2 class="sec-title mt">Leads ativos por país</h2>
         <ul class="hbars">${byCountry.map((x) => `<li title="${esc(x.c)}: ${x.n}"><span class="hb-label">${esc(x.c)}</span>
           <span class="hb-track"><span class="hb-bar" style="width:${x.n ? Math.max(4, (x.n / maxC) * 100) : 0}%"></span></span><b>${x.n}</b></li>`).join('')}</ul>
@@ -91,8 +94,9 @@ export function render(el, { refresh }) {
       <div class="stack">
         <section class="card">
           <h2 class="sec-title">Precisa de atenção</h2>
-          ${lateTasks.length + noReply.length + cold.length ? `<ul class="alerts">
-            ${lateTasks.map((t) => { const l = store.get('leads', t.lead_id); return `<li class="al-late">${icon('alert')}<a href="${l ? `#/lead/${l.id}/tarefas` : '#/tarefas'}"><strong>Tarefa atrasada:</strong> ${esc(t.title)} <span class="muted">(${esc(relDays(t.due_date))})</span></a></li>`; }).join('')}
+          ${lateTasks.length + noReply.length + cold.length + orphan.length ? `<ul class="alerts">
+            ${orphan.map((l) => `<li class="al-late">${icon('alert')}<a href="#/lead/${l.id}"><strong>Sem tarefa obrigatória:</strong> ${esc(l.company)}</a></li>`).join('')}
+            ${lateTasks.map((t) => { const l = store.get('leads', t.lead_id); return `<li class="al-late">${icon('alert')}<a href="${l ? `#/lead/${l.id}/tarefas` : '#/tarefas'}"><strong>Atrasada${t.mandatory ? ' (obrigatória)' : ''}:</strong> ${esc(t.title)}${l ? ` · ${esc(l.company)}` : ''} <span class="muted">(${esc(assigneeLabel(t.assignee))} · ${esc(relDays(t.due_date))})</span></a></li>`; }).join('')}
             ${noReply.map((p) => { const l = store.get('leads', p.lead_id); return `<li class="al-warn">${icon('mail')}<a href="#/proposta/${p.id}"><strong>Proposta sem retorno:</strong> ${esc(p.number)} · ${esc(l?.company || '')} <span class="muted">(enviada há ${daysSince(p.sent_at)} dias · ${esc(proposalTotalText(p))})</span></a></li>`; }).join('')}
             ${cold.map((l) => `<li class="al-info">${icon('history')}<a href="#/lead/${l.id}"><strong>${l.last_contact_at ? 'Sem contato' : 'Nunca contatado'}:</strong> ${esc(l.company)} <span class="muted">${l.last_contact_at ? `(último contato há ${daysSince(l.last_contact_at)} dias)` : `(cadastrado ${fmtDate(l.created_at)})`}</span></a></li>`).join('')}
           </ul>` : emptyState('Tudo em dia.')}
