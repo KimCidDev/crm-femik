@@ -6,11 +6,11 @@
 // segurança vem das políticas RLS do arquivo supabase/schema.sql.
 
 export const CONFIG = {
-  SUPABASE_URL: '',
-  SUPABASE_ANON_KEY: '',
+  SUPABASE_URL: 'https://vtsadzpnrueugqrvdpux.supabase.co',
+  SUPABASE_ANON_KEY: 'sb_publishable_sM1AoKfjlf3DT-06WdCYcA_xTTZtmTU', // chave publishable (pública por desenho)
   STORAGE_BUCKET: 'documentos',
   APP_NAME: 'CRM Femik',
-  VERSION: '0.2.1',
+  VERSION: '0.3.0',
 };
 
 export const DEMO_MODE = !CONFIG.SUPABASE_URL || !CONFIG.SUPABASE_ANON_KEY;

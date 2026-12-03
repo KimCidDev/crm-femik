@@ -82,7 +82,7 @@ class LocalAdapter {
 class SupabaseAdapter {
   constructor() { this.kind = 'supabase'; this.sb = null; }
   async init() {
-    const { createClient } = await import('https://esm.sh/@supabase/supabase-js@2.49.4');
+    const { createClient } = await import('https://esm.sh/@supabase/supabase-js@2');
     this.sb = createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, {
       auth: { persistSession: true, autoRefreshToken: true },
     });
