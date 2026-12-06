@@ -108,7 +108,9 @@ export function pushTask(task) {
   pushing.set(task.id, setTimeout(async () => {
     pushing.delete(task.id);
     try {
-      const r = await invoke('push', { task_id: task.id });
+      let r = await invoke('push', { task_id: task.id });
+      // a sincronização automática estava a enviar esta tarefa: tenta mais uma vez daqui a pouco
+      if (r.result === 'busy') { await new Promise((ok) => setTimeout(ok, 6000)); r = await invoke('push', { task_id: task.id }); }
       if (r.result === 'error' && r.errors?.length) toast(`Zoho Calendar: ${r.errors[0]}`, 'err');
     } catch (err) {
       // sem ligação agora: o cron tenta de novo em até 5 minutos
@@ -177,6 +179,7 @@ export function zohoBar() {
   const st = state.status;
   const s = settings();
   const me = st?.me;
+  if (!st) return `<div class="zoho-bar card"><div class="zb-info">${icon('calendar')}<div><strong>Zoho Calendar · ${esc(s.calendar_name || 'Femik Planning')}</strong><div class="muted small">A verificar a ligação…</div></div></div></div>`;
   const last = s.last_sync_at ? `Última sincronização: ${fmtDateTime(s.last_sync_at)}${s.last_sync_ok === false ? ' · com avisos' : ''}` : 'Ainda não sincronizado';
   const warn = state.notice ? `<span class="late-text">${esc(state.notice)}</span>`
     : st?.error ? `<span class="late-text">${esc(st.error)}</span>`

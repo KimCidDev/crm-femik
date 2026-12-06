@@ -81,7 +81,7 @@ function externalEvents() {
     return ev;
   }).filter(Boolean);
 }
-const canMove = (t) => !t.done && (store.can('edit') || isMine(t));
+const canMove = (t) => !t.done && (store.can('edit') || store.can('task', t) || isMine(t));
 
 // arrastar no calendário = reagendar (fica no histórico; vai para o Zoho)
 async function moveTask(info) {

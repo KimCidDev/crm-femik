@@ -157,6 +157,9 @@ const human = (date: string, time: string, tz: string) =>
 const MARKER_RE = /\[CRM:FEMIK lead_id=([0-9a-f-]*) task_id=([0-9a-f-]*)\]/i;
 const MARKER_RE_G = /\s*\[CRM:FEMIK[^\]]*\]\s*/gi;
 const stripMarker = (s: string) => s.replace(MARKER_RE_G, '\n').trim();
+// compara textos ignorando diferenças de espaço/quebra de linha que o Zoho possa introduzir
+const sameText = (a: string, b: string) =>
+  String(a || '').replace(/\r\n?/g, '\n').replace(/[ \t]+\n/g, '\n').trim() === String(b || '').replace(/\r\n?/g, '\n').replace(/[ \t]+\n/g, '\n').trim();
 const markerFor = (t: Row) => `[CRM:FEMIK lead_id=${t.lead_id || ''} task_id=${t.id}]`;
 
 function normEvent(e: Row): ZEvent {
@@ -413,10 +416,10 @@ async function applyZohoToTask(task: Row, ev: ZEvent, stats: Stats) {
     cal_status: 'ok', cal_error: '', cal_synced_at: now,
   };
   const changes: string[] = [];
-  if (ev.title && ev.title !== task.title) { patch.title = ev.title; changes.push('título'); }
+  if (ev.title && !sameText(ev.title, task.title)) { patch.title = ev.title.trim(); changes.push('título'); }
   if (ev.has_description) {
     const notes = stripMarker(ev.description);
-    if (notes !== (task.notes || '').trim()) { patch.notes = notes; changes.push('descrição'); }
+    if (!sameText(notes, task.notes || '')) { patch.notes = notes; changes.push('descrição'); }
   }
   let moved = false;
   if (ev.all_day && ev.start_date) {
@@ -444,7 +447,8 @@ async function applyZohoToTask(task: Row, ev: ZEvent, stats: Stats) {
       note: `Alterada no Zoho Calendar: ${changes.join('; ')}`,
     }];
   }
-  await admin.from('tasks').update(patch).eq('id', task.id);
+  const { error } = await admin.from('tasks').update(patch).eq('id', task.id);
+  dbCheck(error, 'atualizar tarefa');
   Object.assign(task, patch);
   if (changes.length) stats.applied++;
   if (task.lead_id && (moved || patch.title)) {
@@ -550,11 +554,12 @@ async function pushTask(conn: Conn, task: Row, stats: Stats): Promise<string> {
 // Envia uma tarefa com trava (cron e navegador ao mesmo tempo não criam dois eventos).
 async function pushOne(taskId: string, stats: Stats, preferUser?: string | null): Promise<string> {
   const now = new Date();
-  const { data: claimed } = await admin.from('tasks')
+  const { data: claimed, error: claimErr } = await admin.from('tasks')
     .update({ cal_lock_until: new Date(now.getTime() + 90000).toISOString() })
     .eq('id', taskId)
     .or(`cal_lock_until.is.null,cal_lock_until.lt."${now.toISOString()}"`)
     .select('*');
+  dbCheck(claimErr, 'travar tarefa');
   const task = claimed?.[0];
   if (!task) return 'busy';
   try {
@@ -594,7 +599,8 @@ async function pull(conn: Conn, stats: Stats, t0: string) {
   }
   stats.events = seen.size;
 
-  const { data: tasks } = await admin.from('tasks').select('*').or('zoho_event_uid.not.is.null,cal_sync.eq.true');
+  const { data: tasks, error: tErr } = await admin.from('tasks').select('*').or('zoho_event_uid.not.is.null,cal_sync.eq.true');
+  dbCheck(tErr, 'ler tarefas');
   const byUid = new Map<string, Row>();
   const byId = new Map<string, Row>();
   for (const t of tasks || []) { byId.set(t.id, t); if (t.zoho_event_uid) byUid.set(t.zoho_event_uid, t); }
@@ -623,7 +629,10 @@ async function pull(conn: Conn, stats: Stats, t0: string) {
     }
     rows.push(mirrorRow(ev, task, t0));
   }
-  for (let i = 0; i < rows.length; i += 200) await admin.from('zoho_events').upsert(rows.slice(i, i + 200));
+  for (let i = 0; i < rows.length; i += 200) {
+    const { error } = await admin.from('zoho_events').upsert(rows.slice(i, i + 200));
+    dbCheck(error, 'gravar zoho_events');
+  }
 
   // eventos ligados que sumiram da janela: confirma um a um (apagado → aviso; movido → aplica)
   const inner = (d: string | null) => !!d && d > from && d < to;
@@ -650,11 +659,12 @@ async function pull(conn: Conn, stats: Stats, t0: string) {
 
 async function runSync(source: string) {
   const now = new Date();
-  const { data: got } = await admin.from('calendar_settings')
+  const { data: got, error: lockErr } = await admin.from('calendar_settings')
     .update({ sync_lock_until: new Date(now.getTime() + 140000).toISOString() })
     .eq('id', 1)
     .or(`sync_lock_until.is.null,sync_lock_until.lt."${now.toISOString()}"`)
     .select('id');
+  dbCheck(lockErr, 'travar sincronização');
   if (!got?.length) return { ok: true, skipped: true, message: 'Já há uma sincronização a correr.' };
 
   const t0 = now.toISOString();

@@ -69,6 +69,33 @@ end $$;
 drop trigger if exists crm_task_calendar on public.tasks;
 create trigger crm_task_calendar before insert or update on public.tasks for each row execute function public.crm_task_calendar();
 
+-- --- carimbo de quem/quando: escritas do backend não apagam "quem atualizou" ----------
+-- (mesma função do schema.sql, atualizada)
+create or replace function public.crm_stamp() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare
+  tech text[] := array['updated_at', 'updated_by', 'cal_lock_until', 'cal_synced_at', 'cal_status', 'cal_error', 'cal_local_at', 'zoho_etag', 'zoho_modified_at'];
+begin
+  if tg_op = 'UPDATE' and auth.uid() is null
+     and (to_jsonb(new) - tech) = (to_jsonb(old) - tech) then
+    -- só estado técnico da sincronização (ex.: trava do envio ao Zoho): não conta como alteração
+    new.updated_at := old.updated_at;
+    new.updated_by := old.updated_by;
+  else
+    new.updated_at := now();
+    -- escrita do backend (Edge Function, sem usuário): mantém quem fez a última alteração
+    new.updated_by := coalesce(auth.uid(), case when tg_op = 'UPDATE' then old.updated_by end);
+  end if;
+  if tg_op = 'INSERT' then
+    new.created_at := coalesce(new.created_at, now());
+    new.created_by := coalesce(auth.uid(), new.created_by);
+  else
+    new.created_at := old.created_at;
+    new.created_by := old.created_by;
+  end if;
+  return new;
+end $$;
+
 -- --- registro de alterações: ignora o estado técnico da sincronização ----------------
 -- (mesma função do schema.sql, com a lista de campos ignorados ampliada)
 create or replace function public.crm_audit() returns trigger
