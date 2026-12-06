@@ -17,12 +17,14 @@ import * as clients from './views/clients.js';
 import * as reports from './views/reports.js';
 import * as team from './views/team.js';
 import * as settings from './views/settings.js';
+import * as programacao from './views/programacao.js';
 
 const NAV = [
   { id: 'painel', label: 'Painel', icon: 'painel', href: '#/', main: true },
   { id: 'funil', label: 'Funil', icon: 'funil', href: '#/funil', main: true },
   { id: 'leads', label: 'Leads', icon: 'leads', href: '#/leads', main: true },
   { id: 'tarefas', label: 'Agenda', icon: 'tarefas', href: '#/tarefas', main: true },
+  { id: 'programacao', label: 'Programação', short: 'Correrias', icon: 'quadro', href: '#/programacao', main: true },
   { id: 'propostas', label: 'Propostas', icon: 'propostas', href: '#/propostas' },
   { id: 'clientes', label: 'Clientes ativos', icon: 'clientes', href: '#/clientes' },
   { id: 'relatorios', label: 'Relatórios', icon: 'relatorios', href: '#/relatorios' },
@@ -39,6 +41,7 @@ function parseRoute() {
     case 'leads': return { nav: 'leads', view: leads.renderList };
     case 'lead': return { nav: 'leads', view: leads.renderDetail, params: { id: b, tab: c } };
     case 'tarefas': return { nav: 'tarefas', view: tasks.render };
+    case 'programacao': return { nav: 'programacao', view: programacao.render };
     case 'agenda': return { nav: 'tarefas', view: calendarView.render, query };
     case 'propostas': return { nav: 'propostas', view: proposals.renderList };
     case 'proposta': return { nav: 'propostas', view: proposals.renderEditor, params: { id: b } };
@@ -100,7 +103,7 @@ function shell() {
         <main id="main" tabindex="-1"></main>
       </div>
       <nav class="bottom-nav">
-        ${NAV.filter((n) => n.main).map((n) => `<a href="${n.href}" data-nav="${n.id}">${icon(n.icon)}<span>${n.label}</span>${n.id === 'tarefas' ? '<b class="nav-badge" hidden></b>' : ''}</a>`).join('')}
+        ${NAV.filter((n) => n.main).map((n) => `<a href="${n.href}" data-nav="${n.id}" aria-label="${n.label}">${icon(n.icon)}<span>${n.short || n.label}</span>${n.id === 'tarefas' ? '<b class="nav-badge" hidden></b>' : ''}</a>`).join('')}
         <button id="more-btn" type="button">${icon('mais')}<span>Mais</span></button>
       </nav>
     </div>

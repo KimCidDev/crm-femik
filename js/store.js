@@ -4,7 +4,7 @@
 // SupabaseAdapter (produção: Postgres + Auth + Storage + Realtime).
 
 import { CONFIG, DEMO_MODE } from './config.js';
-import { seedData, TABLES, OPTIONAL_TABLES } from './data.js';
+import { seedData, seedTeamItems, TABLES, OPTIONAL_TABLES } from './data.js';
 import { withWhen, CAL_FIELDS } from './tz.js';
 import { migrateData, profileCode, ASSIGNEES } from './flow-rules.js';
 
@@ -33,8 +33,10 @@ class LocalAdapter {
     if (raw) {
       try {
         const data = JSON.parse(raw);
-        for (const t of TABLES) data[t] = data[t] || [];
         let changed = false;
+        // Programação da Equipe (v0.5.0): aparelhos que já tinham dados ganham a lista da semana
+        if (!data.team_items) { data.team_items = seedTeamItems(); changed = true; }
+        for (const t of TABLES) data[t] = data[t] || [];
         // Cláudio saiu da lista da equipe (20 Nov 2026): remove dos dados já guardados no aparelho.
         if (data.profiles.some((p) => p.id === 'u-claudio')) {
           data.profiles = data.profiles.filter((p) => p.id !== 'u-claudio');
@@ -81,7 +83,9 @@ class LocalAdapter {
 
 // ---------------------------------------------------------------------------
 class SupabaseAdapter {
-  constructor() { this.kind = 'supabase'; this.sb = null; }
+  constructor() { this.kind = 'supabase'; this.sb = null; this.missing = new Set(); }
+  // tabelas do Zoho Calendar ainda não criadas (supabase/zoho-calendar.sql)
+  get calMissing() { return this.missing.has('zoho_events') || this.missing.has('calendar_settings'); }
   async init() {
     const { createClient } = await import('https://esm.sh/@supabase/supabase-js@2');
     this.sb = createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, {
@@ -94,7 +98,7 @@ class SupabaseAdapter {
       let q = this.sb.from(t).select('*');
       if (t === 'audit_log') q = q.order('at', { ascending: false }).limit(1000);
       const { data: rows, error } = await q;
-      if (error && OPTIONAL_TABLES.includes(t)) { this.calMissing = true; data[t] = []; return; }
+      if (error && OPTIONAL_TABLES.includes(t)) { this.missing.add(t); data[t] = []; return; }
       if (error) throw new Error(`Erro ao carregar ${t}: ${error.message}`);
       data[t] = rows || [];
     }));
@@ -166,6 +170,8 @@ class Store {
   // As colunas de calendário existem? (demo: sempre; Supabase: depois de rodar zoho-calendar.sql)
   get calReady() { return this.demo || !this.adapter.calMissing; }
   get demo() { return this.adapter.kind === 'demo'; }
+  // A tabela existe? (demo: sempre; Supabase: depois de rodar o SQL correspondente)
+  hasTable(t) { return this.demo || !(this.adapter.missing && this.adapter.missing.has(t)); }
 
   async start() {
     await this.adapter.init();
@@ -308,6 +314,7 @@ class Store {
       for (const child of ['interactions', 'tasks', 'proposals', 'contracts', 'files']) {
         this.data[child] = this.data[child].filter((r) => r.lead_id !== id);
       }
+      this.data.team_items.forEach((r) => { if (r.lead_id === id) r.lead_id = null; }); // no banco: on delete set null
     }
     this.audit(t, cur, 'delete');
     this.persist(); this.emit({ table: t });

@@ -97,9 +97,10 @@ export const UNITS = [
 ];
 export const unitLabel = (id) => (UNITS.find((u) => u.id === id) || {}).label || id;
 
-export const TABLES = ['profiles', 'leads', 'interactions', 'tasks', 'services', 'proposals', 'contracts', 'files', 'audit_log', 'zoho_events', 'calendar_settings'];
+export const TABLES = ['profiles', 'leads', 'interactions', 'tasks', 'services', 'proposals', 'contracts', 'files', 'audit_log', 'zoho_events', 'calendar_settings', 'team_items'];
 // Tabelas da integração com o Zoho Calendar (supabase/zoho-calendar.sql): se ainda não existirem, o CRM funciona sem elas.
-export const OPTIONAL_TABLES = ['zoho_events', 'calendar_settings'];
+// Programação da Equipe (supabase/programacao.sql): idem.
+export const OPTIONAL_TABLES = ['zoho_events', 'calendar_settings', 'team_items'];
 
 // ---------------------------------------------------------------------------
 // Dados iniciais — situação do comercial em 19 Nov 2026.
@@ -193,12 +194,32 @@ export function seedData() {
     it('i-5', 'l-everclean', 'reuniao', 'Mockup apresentado e aprovado; o cliente ainda não vai fechar o serviço. (Registrado na importação.)'),
   ];
 
-  return { version: 2, profiles, leads, interactions, tasks, services, proposals: [], contracts: [], files: [], audit_log: [] };
+  return { version: 2, profiles, leads, interactions, tasks, services, proposals: [], contracts: [], files: [], audit_log: [], team_items: seedTeamItems() };
+}
+
+// Programação da Equipe — a lista "Correrias da Semana" do grupo (5 dez 2026), para o modo demonstração.
+export function seedTeamItems() {
+  const T = '2026-12-05T12:00:00.000Z';
+  let n = 0;
+  const it = (owner, status, title, notes = '') => ({
+    id: `p-${++n}`, title, notes, status, owner_id: owner, lead_id: null, due_date: null, position: n,
+    done_at: status === 'feito' ? T : null, created_at: T, created_by: 'u-kim', updated_at: T, updated_by: 'u-kim',
+  });
+  return [
+    it('u-kim', 'feito', 'Integrar Calendário Zoho no CRM'),
+    it('u-kim', 'fazendo', 'Criar feature de to do list no CRM'),
+    it('u-kim', 'proxima', 'Discutir com a Isabel a melhor maneira dos templates de email pelo CRM'),
+    it('u-kim', 'proxima', 'Entrar em contato com Lead pizzaria'),
+    it('u-kim', 'proxima', 'Criar Limbo de Leads do CRM', 'Espaço para leads que não são cancelados mas não têm mais perspectiva de data de nada.'),
+    it('u-felipe', 'fazendo', 'Criar versão 1 dos quatro contratos de serviço da empresa'),
+    it('u-felipe', 'proxima', 'Pesquisar detalhes legais, custos e pontos de atenção para abrir a Femik oficialmente no Canadá'),
+    it('u-isabel', 'proxima', 'Testar a edição das etapas do funil e o agendamento automático das reuniões'),
+  ];
 }
 
 export const TABLE_LABELS = {
   leads: 'Lead', interactions: 'Atendimento', tasks: 'Tarefa', services: 'Serviço', proposals: 'Proposta',
-  contracts: 'Contrato', files: 'Documento', profiles: 'Usuário', audit_log: 'Registro',
+  contracts: 'Contrato', files: 'Documento', profiles: 'Usuário', audit_log: 'Registro', team_items: 'Programação',
 };
 export const FIELD_LABELS = {
   company: 'empresa', contact_name: 'responsável na empresa', phone: 'telefone', whatsapp: 'WhatsApp', email: 'e-mail',
@@ -212,5 +233,5 @@ export const FIELD_LABELS = {
   project_status: 'status do projeto', role: 'permissão', active: 'ativo', name: 'nome', price_brl: 'preço BRL',
   price_cad: 'preço CAD', price_eur: 'preço EUR', unit: 'cobrança', category: 'categoria', summary: 'resumo', type: 'tipo',
   location: 'local', number: 'número', website: 'site', urgency: 'urgência', interest: 'interesse confirmado', closed_at: 'encerramento',
-  assignee: 'responsável', mandatory: 'obrigatória', history: 'histórico', event: 'evento',
+  position: 'ordem', lead_id: 'lead', assignee: 'responsável', mandatory: 'obrigatória', history: 'histórico', event: 'evento',
 };
