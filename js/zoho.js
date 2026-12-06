@@ -11,7 +11,7 @@ import { esc, icon, toast, fmtDateTime, openModal, opts, field, formData, confir
 import { partsInTz, deviceTz } from './tz.js';
 
 const FN = 'zoho-calendar';
-const state = { status: null, loadedAt: 0, syncing: false, lastAuto: 0, listeners: new Set() };
+const state = { status: null, loadedAt: 0, syncing: false, lastAuto: 0, listeners: new Set(), notice: '' };
 
 export const zohoAvailable = () => !store.demo && store.calReady;
 
@@ -178,7 +178,8 @@ export function zohoBar() {
   const s = settings();
   const me = st?.me;
   const last = s.last_sync_at ? `Última sincronização: ${fmtDateTime(s.last_sync_at)}${s.last_sync_ok === false ? ' · com avisos' : ''}` : 'Ainda não sincronizado';
-  const warn = st?.error ? `<span class="late-text">${esc(st.error)}</span>`
+  const warn = state.notice ? `<span class="late-text">${esc(state.notice)}</span>`
+    : st?.error ? `<span class="late-text">${esc(st.error)}</span>`
     : !s.calendar_uid ? `<span class="late-text">Calendário "Femik Planning" ainda não definido.</span>` : '';
   return `<div class="zoho-bar card">
     <div class="zb-info">${icon('calendar')}<div><strong>Zoho Calendar · ${esc(s.calendar_name || 'Femik Planning')}</strong>
@@ -238,10 +239,20 @@ export function handleOAuthReturn(query) {
   const q = new URLSearchParams(query);
   const z = q.get('zoho');
   if (!z) return;
-  if (z === 'ok') { toast('Conta Zoho ligada.'); syncNow({ quiet: true }); }
-  else if (z === 'sem_calendario') toast('Conta Zoho ligada, mas o calendário "Femik Planning" não apareceu nesta conta. Confirme a partilha no Zoho.', 'err');
-  else toast(q.get('msg') || 'Não foi possível ligar o Zoho Calendar.', 'err');
   history.replaceState(null, '', location.pathname + location.search + '#/agenda');
+  if (z === 'ok') {
+    toast('Conta Zoho ligada.');
+    // confere no servidor: se a ligação não ficou gravada, avisa na barra (não só no aviso que some)
+    loadStatus(true).then((st) => {
+      if (st && !st.error && !st.me) { state.notice = 'O Zoho autorizou, mas a ligação não ficou gravada no banco. Veja os logs da função zoho-calendar.'; changed(); }
+      else syncNow({ quiet: true });
+    });
+    return;
+  }
+  state.notice = z === 'sem_calendario'
+    ? 'Conta Zoho ligada, mas o calendário "Femik Planning" não apareceu nesta conta. Confirme a partilha no Zoho.'
+    : (q.get('msg') || 'Não foi possível ligar o Zoho Calendar.');
+  toast(state.notice, 'err');
   loadStatus(true);
 }
 

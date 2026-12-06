@@ -190,3 +190,8 @@ begin
     end if;
   end loop;
 end $$;
+
+-- --- permissões do backend (service_role) nas tabelas novas -------------------------
+-- Alguns projetos não dão estas permissões automaticamente às tabelas novas; sem elas a
+-- Edge Function não consegue ler nem gravar a ligação ao Zoho.
+grant select, insert, update, delete on public.zoho_connections, public.calendar_settings, public.zoho_events to service_role;

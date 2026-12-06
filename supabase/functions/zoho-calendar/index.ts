@@ -229,7 +229,8 @@ function zohoMsg(body: any): string {
 
 async function saveConn(conn: Conn, patch: Partial<Conn>) {
   Object.assign(conn, patch);
-  await admin.from('zoho_connections').update(patch).eq('user_id', conn.user_id);
+  const { error } = await admin.from('zoho_connections').update(patch).eq('user_id', conn.user_id);
+  dbCheck(error, 'gravar zoho_connections');
 }
 
 async function accessToken(conn: Conn): Promise<string> {
@@ -318,10 +319,19 @@ async function discoverApi(conn: Conn): Promise<Row[]> {
 }
 
 const norm = (s: string) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+// Erro do banco = erro de verdade (antes passava em silêncio e a ligação parecia feita)
+function dbCheck(error: { message: string } | null, what: string) {
+  if (error) {
+    console.error(`DB ${what}:`, error.message);
+    throw new Error(`Banco (${what}): ${error.message}`);
+  }
+}
 async function getSettings(): Promise<Row> {
-  const { data } = await admin.from('calendar_settings').select('*').eq('id', 1).maybeSingle();
+  const { data, error } = await admin.from('calendar_settings').select('*').eq('id', 1).maybeSingle();
+  dbCheck(error, 'ler calendar_settings');
   if (data) return data;
-  await admin.from('calendar_settings').insert({ id: 1 });
+  const ins = await admin.from('calendar_settings').insert({ id: 1 });
+  dbCheck(ins.error, 'criar calendar_settings');
   return { id: 1, calendar_uid: null, calendar_name: DEFAULT_CAL_NAME, owner_user_id: null };
 }
 
@@ -335,15 +345,17 @@ async function resolveCalendar(conn: Conn, cals?: Row[]): Promise<string | null>
   if (!hit) { await saveConn(conn, { calendar_uid: null }); return null; }
   await saveConn(conn, { calendar_uid: hit.uid });
   if (!s.calendar_uid) {
-    await admin.from('calendar_settings').update({
+    const { error } = await admin.from('calendar_settings').update({
       calendar_uid: hit.uid, calendar_name: hit.name || DEFAULT_CAL_NAME, owner_user_id: conn.user_id, api_base: conn.api_base, updated_at: new Date().toISOString(),
     }).eq('id', 1);
+    dbCheck(error, 'gravar calendar_settings');
   }
   return hit.uid;
 }
 
 async function allConns(): Promise<Conn[]> {
-  const { data } = await admin.from('zoho_connections').select('*');
+  const { data, error } = await admin.from('zoho_connections').select('*');
+  dbCheck(error, 'ler zoho_connections');
   return (data || []) as Conn[];
 }
 // Conta usada na sincronização automática: a que escolheu o calendário, a do Kim, ou qualquer uma.
@@ -714,7 +726,11 @@ async function oauthCallback(url: URL) {
     access_expires_at: new Date(Date.now() + (Number(b.expires_in) || 3600) * 1000).toISOString(),
     calendar_uid: null, last_error: '',
   };
-  await admin.from('zoho_connections').upsert({ ...conn, connected_at: new Date().toISOString() });
+  const up = await admin.from('zoho_connections').upsert({ ...conn, connected_at: new Date().toISOString() });
+  if (up.error) {
+    console.error('DB gravar ligação:', up.error.message);
+    return back('erro', `Autorizado no Zoho, mas o banco recusou gravar a ligação: ${up.error.message}`);
+  }
   try {
     const cals = await discoverApi(conn);
     await saveConn(conn, { api_base: conn.api_base, auth_scheme: conn.auth_scheme });
