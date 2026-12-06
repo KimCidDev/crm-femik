@@ -6,7 +6,8 @@ import {
   INTERACTION_TYPES, TASK_KINDS, PROJECT_STATUS, UNITS,
 } from './data.js';
 import { ASSIGNEES, STAGE_TASK, computeDue, dueHint, membersOf, assigneeForProfile } from './flow-rules.js';
-import { esc, opts, field, openModal, formData, toast, todayStr, addDays, $, money } from './ui.js';
+import { esc, opts, field, openModal, formData, toast, todayStr, $, money } from './ui.js';
+import { taskWhen, deviceTz, tzLabel, defaultDuration } from './tz.js';
 
 const activeProfiles = () => store.all('profiles').filter((p) => p.active !== false);
 const profileOpts = (sel, empty) => opts(activeProfiles().map((p) => ({ id: p.id, label: p.name })), sel, empty !== undefined ? { empty } : {});
@@ -118,35 +119,57 @@ export function interactionForm(leadId, { onSaved, type = 'whatsapp' } = {}) {
 }
 
 // --- tarefa / reunião --------------------------------------------------------
+// Data e hora aparecem no fuso deste aparelho. Ao mudar a data ou a hora, o fuso
+// de quem editou passa a ser o de origem da reunião.
 export function taskForm(task = null, { leadId, kind, onSaved } = {}) {
   const t = task || { kind: kind || 'tarefa', due_date: todayStr(), assignee: assigneeForProfile(store.user) || 'isabel', lead_id: leadId || '' };
+  const w = task ? taskWhen(task) : { date: t.due_date, time: '', origin: '' };
   const leads = store.all('leads').slice().sort((a, b) => a.company.localeCompare(b.company));
+  const calOn = store.calReady;
+  const isMeet = t.kind === 'reuniao';
   openModal({
-    title: task ? 'Editar tarefa' : (t.kind === 'reuniao' ? 'Agendar reunião' : 'Nova tarefa avulsa'),
+    title: task ? 'Editar tarefa' : (isMeet ? 'Agendar reunião' : 'Nova tarefa avulsa'),
     body: `${task?.mandatory ? '<p class="muted small">Tarefa obrigatória da etapa. Para trocar o responsável use Transferir; para concluir, registre o evento.</p>' : !task ? '<p class="muted small">Tarefa extra, fora do fluxo. As tarefas obrigatórias de cada etapa são criadas pelos eventos.</p>' : ''}
     <div class="grid2">
       ${field('Título *', `<input name="title" required value="${esc(t.title)}">`, { full: true })}
       ${field('Tipo', `<select name="kind">${opts(TASK_KINDS, t.kind)}</select>`)}
       ${field('Cliente / lead', `<select name="lead_id">${opts(leads.map((l) => ({ id: l.id, label: l.company })), t.lead_id, { empty: '— sem cliente —' })}</select>`)}
-      ${field('Data *', `<input name="due_date" type="date" required value="${esc(t.due_date)}">`)}
-      ${field('Hora', `<input name="due_time" type="time" value="${esc(t.due_time)}">`, { hint: 'Opcional. Sem hora = dia inteiro.' })}
+      ${field('Data *', `<input name="due_date" type="date" required value="${esc(w.date)}">`)}
+      ${field('Hora', `<input name="due_time" type="time" value="${esc(w.time)}">`, { hint: `${w.origin ? `Origem: ${w.origin}. ` : ''}No seu fuso (${tzLabel(deviceTz())}). Sem hora = dia inteiro.` })}
+      ${calOn ? field('Duração (min)', `<input name="duration_min" type="number" min="5" step="5" inputmode="numeric" value="${esc(t.duration_min || defaultDuration(t.stage))}">`, { hint: 'R3 = 30 · R4 = 60 · reuniões avulsas = 60' }) : ''}
       ${task?.mandatory ? '' : field('Responsável', `<select name="assignee">${assigneeSelect(t.assignee || assigneeForProfile(store.profile(t.owner_id)), '')}</select>`)}
-      ${field('Notas', `<textarea name="notes" rows="2">${esc(t.notes)}</textarea>`, { full: true })}
+      ${calOn && !store.demo ? `<label class="check full"><input type="checkbox" name="cal_sync" ${t.cal_sync || isMeet ? 'checked' : ''} ${isMeet ? 'disabled' : ''}><span>No calendário Femik Planning (Zoho)${isMeet ? ' — reuniões vão sempre' : ''}</span></label>` : ''}
+      ${field('Notas', `<textarea name="notes" rows="2">${esc(t.notes)}</textarea>`, { full: true, hint: calOn && !store.demo ? 'As notas viram a descrição do evento no Zoho (e voltam se forem editadas lá).' : '' })}
     </div>`,
+    onOpen: (form) => {
+      const kindSel = form.kind;
+      const cb = form.cal_sync;
+      if (!cb) return;
+      kindSel.addEventListener('change', () => {
+        const meet = kindSel.value === 'reuniao';
+        cb.disabled = meet;
+        if (meet) cb.checked = true;
+      });
+    },
     onSubmit: async (form) => {
       const d = formData(form);
       const now = new Date().toISOString();
-      const row = { title: d.title.trim(), kind: d.kind, lead_id: d.lead_id || null, due_date: d.due_date, due_time: d.due_time || '', notes: d.notes };
+      const row = { title: d.title.trim(), kind: d.kind, lead_id: d.lead_id || null, notes: d.notes };
+      // data/hora: só regrava (com o fuso deste aparelho) se mudou
+      const time = d.due_time || '';
+      if (!task || d.due_date !== w.date || time !== (w.time || '')) Object.assign(row, { due_date: d.due_date, due_time: time, tz: deviceTz() });
+      if (calOn && d.duration_min) row.duration_min = Math.max(5, Number(d.duration_min) || 60);
+      if (calOn && !store.demo && form.cal_sync) row.cal_sync = d.kind === 'reuniao' || !!form.cal_sync.checked;
       if (d.assignee) Object.assign(row, { assignee: d.assignee, owner_id: ownerFor(d.assignee) });
       let saved;
       if (task) {
         const changes = [];
-        if (task.due_date !== row.due_date) changes.push(`prazo ${task.due_date} → ${row.due_date}`);
+        if (row.due_date && (task.due_date !== row.due_date || (task.due_time || '') !== row.due_time)) changes.push(`data/hora ${w.date}${w.time ? ' ' + w.time : ''} → ${row.due_date}${row.due_time ? ' ' + row.due_time : ''}`);
         if (d.assignee && task.assignee !== d.assignee) changes.push('responsável');
         if (task.title !== row.title) changes.push('título');
-        if (changes.length) row.history = [...(task.history || []), { at: now, by: store.user.id, action: 'edited', from: task.assignee, to: row.assignee || task.assignee, due_from: task.due_date, due: row.due_date, note: `Editou: ${changes.join(', ')}` }];
+        if (changes.length) row.history = [...(task.history || []), { at: now, by: store.user.id, action: row.due_date && row.due_date !== task.due_date ? 'due_changed' : 'edited', from: task.assignee, to: row.assignee || task.assignee, due_from: task.due_date, due: row.due_date || task.due_date, note: `Editou: ${changes.join(', ')}` }];
         saved = await store.update('tasks', task.id, row);
-        if (task.mandatory && task.lead_id) await store.update('leads', task.lead_id, { next_action: row.title, next_action_date: row.due_date });
+        if (task.mandatory && task.lead_id) await store.update('leads', task.lead_id, { next_action: row.title, next_action_date: saved.due_date });
       } else {
         saved = await store.insert('tasks', { ...row, done: false, done_at: null, mandatory: false, stage: null, event: 'avulsa',
           history: [{ at: now, by: store.user.id, action: 'created', to: row.assignee, due: row.due_date }] });
@@ -156,27 +179,6 @@ export function taskForm(task = null, { leadId, kind, onSaved } = {}) {
     },
   });
 }
-
-// Link "Adicionar ao Google Agenda": abre o evento já preenchido na agenda
-// Google da pessoa que toca no botão (cada um usa a própria agenda).
-export function googleCalendarUrl(task) {
-  const lead = task.lead_id ? store.get('leads', task.lead_id) : null;
-  const d = task.due_date.replace(/-/g, '');
-  let dates;
-  if (task.due_time) {
-    const [h, m] = task.due_time.split(':').map(Number);
-    const end = new Date(2000, 0, 1, h + 1, m);
-    const pad = (n) => String(n).padStart(2, '0');
-    const endDay = h + 1 >= 24 ? addDaysCompact(task.due_date, 1) : d;
-    dates = `${d}T${pad(h)}${pad(m)}00/${endDay}T${pad(end.getHours())}${pad(end.getMinutes())}00`;
-  } else {
-    dates = `${d}/${addDaysCompact(task.due_date, 1)}`;
-  }
-  const details = [lead ? `Cliente: ${lead.company}` : '', lead?.contact_name ? `Contato: ${lead.contact_name}` : '', lead?.whatsapp ? `WhatsApp: ${lead.whatsapp}` : '', task.notes || '', 'Criado pelo CRM Femik'].filter(Boolean).join('\n');
-  const p = new URLSearchParams({ action: 'TEMPLATE', text: task.title, dates, details });
-  return `https://calendar.google.com/calendar/render?${p.toString()}`;
-}
-function addDaysCompact(dateStr, n) { return addDays(dateStr, n).replace(/-/g, ''); }
 
 // --- ganho → cliente ativo (contrato) ---------------------------------------
 export function contractForm(leadId, contract = null, { onSaved, onCancel, fromWin } = {}) {

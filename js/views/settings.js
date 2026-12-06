@@ -5,6 +5,7 @@ import { CONFIG } from '../config.js';
 import { esc, icon, opts, toast, downloadBlob, todayStr, confirmDialog, field, openModal, formData, emptyState, $, $$ } from '../ui.js';
 import { auditRow } from './leads.js';
 import { installCard, bindInstall } from '../install.js';
+import { zohoSettingsCard, bindZohoBar } from '../zoho.js';
 
 const state = { who: '' };
 
@@ -26,6 +27,7 @@ export function render(el, { refresh }) {
         <div class="row-btns">${!store.demo ? '<button class="btn btn-ghost btn-sm" id="pw">Alterar senha</button>' : ''}
           <button class="btn btn-ghost btn-sm" id="logout">${icon('logout')}<span>Sair</span></button></div>
       </section>
+      ${zohoSettingsCard()}
       ${installCard({ title: 'Instalar como app' })}
       <section class="card">
         <h2 class="sec-title">Backup dos dados</h2>
@@ -56,6 +58,7 @@ export function render(el, { refresh }) {
     </section>`;
 
   bindInstall(el);
+  const zc = $('#zoho-card', el); if (zc) bindZohoBar(zc);
   $('#logout', el).addEventListener('click', async () => { await store.signOut(); location.hash = '#/'; location.reload(); });
   $('#who', el).addEventListener('change', (e) => { state.who = e.target.value; refresh(); });
   const bk = $('#backup', el);

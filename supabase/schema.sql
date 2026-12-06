@@ -169,7 +169,10 @@ begin
     select coalesce(array_agg(n.key), '{}') into changed
       from jsonb_each(to_jsonb(new)) n
      where n.value is distinct from (to_jsonb(old) -> n.key)
-       and n.key not in ('updated_at', 'updated_by');
+       and n.key not in ('updated_at', 'updated_by',
+                         -- estado técnico da sincronização com o Zoho Calendar (não é alteração de negócio)
+                         'cal_lock_until', 'cal_synced_at', 'cal_status', 'cal_error', 'cal_local_at', 'zoho_etag', 'zoho_modified_at',
+                         'cal_sync', 'start_at', 'tz');
     if array_length(changed, 1) is null then return new; end if;
   end if;
   insert into public.audit_log (user_id, table_name, record_id, record_label, lead_id, action, fields)

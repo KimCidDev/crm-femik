@@ -10,6 +10,8 @@ import * as dashboard from './views/dashboard.js';
 import * as pipeline from './views/pipeline.js';
 import * as leads from './views/leads.js';
 import * as tasks from './views/tasks.js';
+import * as calendarView from './views/calendar.js';
+import { onZohoChange, handleOAuthReturn, loadStatus } from './zoho.js';
 import * as proposals from './views/proposals.js';
 import * as clients from './views/clients.js';
 import * as reports from './views/reports.js';
@@ -29,7 +31,7 @@ const NAV = [
 ];
 
 function parseRoute() {
-  const h = location.hash.replace(/^#\/?/, '');
+  const [h, query] = location.hash.replace(/^#\/?/, '').split('?');
   const [a, b, c] = h.split('/');
   switch (a) {
     case '': case undefined: return { nav: 'painel', view: dashboard.render };
@@ -37,6 +39,7 @@ function parseRoute() {
     case 'leads': return { nav: 'leads', view: leads.renderList };
     case 'lead': return { nav: 'leads', view: leads.renderDetail, params: { id: b, tab: c } };
     case 'tarefas': return { nav: 'tarefas', view: tasks.render };
+    case 'agenda': return { nav: 'tarefas', view: calendarView.render, query };
     case 'propostas': return { nav: 'propostas', view: proposals.renderList };
     case 'proposta': return { nav: 'propostas', view: proposals.renderEditor, params: { id: b } };
     case 'clientes': return { nav: 'clientes', view: clients.render };
@@ -205,6 +208,7 @@ function loginScreen(error = '') {
 
 // --- arranque --------------------------------------------------------------
 let started = false;
+let remoteTimer = null;
 async function boot() {
   if (!store.user) { loginScreen(); return; }
   shell();
@@ -212,12 +216,24 @@ async function boot() {
   if (started) return;
   started = true;
   window.addEventListener('hashchange', () => { closeModal(); render(); });
+  // estado do Zoho Calendar mudou (ligação, sincronização): redesenha se ninguém estiver a escrever
+  onZohoChange(() => {
+    const typing = document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
+    if (!document.body.classList.contains('modal-open') && !typing) render({ keepScroll: true });
+  });
+  loadStatus();
+  const q = parseRoute().query;
+  if (q) handleOAuthReturn(q);
   store.on((info) => {
     updateBadge();
     if (!info.remote) return;
-    // alterações feitas por outra pessoa: atualiza a tela se ninguém estiver a escrever
-    const typing = document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
-    if (!document.body.classList.contains('modal-open') && !typing && !document.body.classList.contains('is-dragging')) render({ keepScroll: true });
+    // alterações feitas por outra pessoa (ou pela sincronização do Zoho): atualiza a tela
+    // se ninguém estiver a escrever; várias alterações seguidas viram um redesenho só
+    clearTimeout(remoteTimer);
+    remoteTimer = setTimeout(() => {
+      const typing = document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
+      if (!document.body.classList.contains('modal-open') && !typing && !document.body.classList.contains('is-dragging')) render({ keepScroll: true });
+    }, 250);
   });
 }
 

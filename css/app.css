@@ -516,3 +516,64 @@ body.modal-open { overflow: hidden; }
 .chip-check input:focus-visible + span { outline: 2px solid var(--cyan); outline-offset: 2px; }
 .pdf-actions { display: grid; gap: 8px; margin: 6px 0 10px; }
 .pdf-actions .btn { width: 100%; }
+
+/* ---- Zoho Calendar e vista de calendário (v0.4) ---------------------------- */
+.pre { white-space: pre-wrap; }
+.ok-text { color: var(--ok); }
+.agenda-tabs { margin-bottom: 12px; }
+.agenda-tabs a { display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 8px; color: var(--muted); font-weight: 700; text-decoration: none; }
+.agenda-tabs a .ic { width: 17px; height: 17px; }
+.agenda-tabs a.on { background: var(--raise); color: var(--text); }
+.zoho-bar.card { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 16px; }
+p.zoho-bar { margin: 0 0 12px; }
+.zb-info { display: flex; gap: 10px; align-items: flex-start; min-width: 0; }
+.zb-info > .ic { color: var(--violet); margin-top: 2px; }
+.zb-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.cal-badge { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px 1px 6px; border-radius: 999px; font-size: 0.74rem; font-weight: 700; background: var(--wash-2); color: var(--muted); }
+.cal-badge .ic { width: 14px; height: 14px; }
+.cal-ok { background: var(--ok-bg); color: var(--ok); }
+.cal-pending { background: var(--warn-bg); color: var(--warn); }
+.cal-err, .cal-removed { background: var(--bad-bg); color: var(--bad); }
+.zoho-people { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 6px; }
+.zoho-people li { display: flex; justify-content: space-between; gap: 10px; padding: 8px 10px; border-radius: 10px; background: var(--surface-2); }
+.cal-filters { align-items: center; gap: 8px 18px; }
+.cal-card { padding: 12px; }
+.cal-mobile-title { margin: 0 0 8px; font-family: var(--font-h); font-weight: 700; text-transform: capitalize; }
+.cal-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.cal-legend .lg { display: inline-block; width: 12px; height: 12px; border-radius: 4px; margin-right: -6px; }
+.lg-reuniao { background: var(--violet); } .lg-tarefa { background: var(--indigo); }
+.lg-external { background: var(--faint); } .lg-removed { border: 2px dashed var(--bad); }
+
+/* FullCalendar no visual do CRM */
+.cal {
+  --fc-border-color: var(--line-2); --fc-page-bg-color: var(--surface); --fc-neutral-bg-color: var(--surface-2);
+  --fc-list-event-hover-bg-color: var(--wash-2); --fc-today-bg-color: rgba(168, 85, 247, 0.09);
+  --fc-now-indicator-color: var(--bad); --fc-event-border-color: transparent;
+  --fc-button-bg-color: var(--surface-2); --fc-button-border-color: var(--line-2); --fc-button-text-color: var(--text);
+  --fc-button-hover-bg-color: var(--raise); --fc-button-hover-border-color: var(--line-2);
+  --fc-button-active-bg-color: var(--purple); --fc-button-active-border-color: var(--purple);
+  font-size: 0.86rem;
+}
+.cal .fc .fc-button { border-radius: 9px; font-weight: 700; text-transform: none; box-shadow: none !important; padding: 6px 10px; }
+.cal .fc .fc-toolbar-title { font-family: var(--font-h); font-size: 1.1rem; text-transform: capitalize; }
+.cal .fc .fc-col-header-cell-cushion, .cal .fc .fc-daygrid-day-number, .cal .fc .fc-list-day-text, .cal .fc .fc-list-day-side-text { color: var(--text); text-decoration: none; text-transform: capitalize; }
+.cal .fc .fc-timegrid-slot-label-cushion, .cal .fc .fc-timegrid-axis-cushion { color: var(--muted); }
+.cal .fc-event { cursor: pointer; border-radius: 6px; padding: 1px 3px; }
+.cal .fc-event.ev-reuniao, .cal .fc-daygrid-dot-event.ev-reuniao { background: var(--violet); color: #fff; }
+.cal .fc-event.ev-tarefa, .cal .fc-event.ev-followup { background: var(--indigo); color: #fff; }
+.cal .fc-event.ev-external { background: var(--raise); color: var(--muted); border: 1px solid var(--line-2); }
+.cal .fc-event.ev-done { opacity: 0.55; }
+.cal .fc-event.ev-done .fc-event-title { text-decoration: line-through; }
+.cal .fc-event.ev-removed { background: var(--bad-bg); color: var(--bad); border: 1px dashed var(--bad); }
+.cal .fc-event.ev-pending { box-shadow: inset 0 -2px 0 var(--warn); }
+.cal .fc-event .fc-event-main { color: inherit; }
+.cal .fc-daygrid-event-dot { border-color: currentColor; }
+.cal .fc-list-event-dot { border-color: var(--violet); }
+.cal .fc-list-event.ev-external .fc-list-event-dot { border-color: var(--faint); }
+.cal .fc-list-event:hover td { background: var(--wash-2); }
+.cal .fc-theme-standard .fc-list-day-cushion { background: var(--surface-2); }
+@media (max-width: 700px) {
+  .cal .fc .fc-toolbar { flex-wrap: wrap; gap: 8px; }
+  .cal .fc .fc-toolbar-chunk:empty { display: none; }
+  .cal .fc .fc-button { padding: 5px 8px; font-size: 0.8rem; }
+}

@@ -4,7 +4,8 @@
 // SupabaseAdapter (produção: Postgres + Auth + Storage + Realtime).
 
 import { CONFIG, DEMO_MODE } from './config.js';
-import { seedData, TABLES } from './data.js';
+import { seedData, TABLES, OPTIONAL_TABLES } from './data.js';
+import { withWhen, CAL_FIELDS } from './tz.js';
 import { migrateData, profileCode, ASSIGNEES } from './flow-rules.js';
 
 const LS_DATA = 'femik-crm-v1';
@@ -93,6 +94,7 @@ class SupabaseAdapter {
       let q = this.sb.from(t).select('*');
       if (t === 'audit_log') q = q.order('at', { ascending: false }).limit(1000);
       const { data: rows, error } = await q;
+      if (error && OPTIONAL_TABLES.includes(t)) { this.calMissing = true; data[t] = []; return; }
       if (error) throw new Error(`Erro ao carregar ${t}: ${error.message}`);
       data[t] = rows || [];
     }));
@@ -158,7 +160,11 @@ class Store {
     this.data = Object.fromEntries(TABLES.map((t) => [t, []]));
     this.user = null;
     this.listeners = new Set();
+    // ganchos da integração com o Zoho Calendar (js/zoho.js)
+    this.hooks = {};
   }
+  // As colunas de calendário existem? (demo: sempre; Supabase: depois de rodar zoho-calendar.sql)
+  get calReady() { return this.demo || !this.adapter.calMissing; }
   get demo() { return this.adapter.kind === 'demo'; }
 
   async start() {
@@ -245,17 +251,37 @@ class Store {
     if (this.data.audit_log.length > 2000) this.data.audit_log.length = 2000;
   }
 
+  // Tarefas: completa instante (UTC) + fuso + duração; sem a integração, tira essas colunas.
+  prepTask(row, prev) {
+    if (!this.calReady) {
+      const out = { ...row };
+      for (const k of CAL_FIELDS) delete out[k];
+      return out;
+    }
+    const out = withWhen(row, prev);
+    if (this.demo && out.cal_sync && (!prev || !prev.cal_sync || ['due_date', 'due_time', 'title', 'notes', 'duration_min'].some((k) => k in row && row[k] !== prev[k]))) {
+      out.cal_status = 'none'; // modo demonstração: não há Zoho
+    }
+    return out;
+  }
+  afterTaskSave(task) {
+    if (!this.demo && task && task.cal_sync && task.cal_status === 'pending' && this.hooks.taskPending) this.hooks.taskPending(task);
+  }
+
   async insert(t, row) {
+    if (t === 'tasks') row = this.prepTask(row, null);
     const full = this.stamp({ id: uid(), ...row }, true);
     const saved = await this.adapter.insert(t, full);
     this.data[t].push(saved);
     this.audit(t, saved, 'insert');
     this.persist(); this.emit({ table: t });
+    if (t === 'tasks') this.afterTaskSave(saved);
     return saved;
   }
   async update(t, id, patch) {
     const cur = this.get(t, id);
     if (!cur) throw new Error('Registro não encontrado.');
+    if (t === 'tasks') patch = this.prepTask(patch, cur);
     const changed = Object.keys(patch).filter((k) => JSON.stringify(cur[k]) !== JSON.stringify(patch[k]));
     if (!changed.length) return cur;
     const p = this.stamp(patch, false);
@@ -264,12 +290,18 @@ class Store {
     if (t === 'profiles' && this.user && id === this.user.id) this.user = cur;
     this.audit(t, cur, 'update', changed);
     this.persist(); this.emit({ table: t });
+    if (t === 'tasks') this.afterTaskSave(cur);
     return cur;
   }
   async remove(t, id) {
     const cur = this.get(t, id);
     if (!cur) return;
     if (t === 'files') await this.adapter.removeFile(cur);
+    // apaga o evento do Zoho antes (a tarefa leva a ligação com ela)
+    if (!this.demo && this.hooks.beforeTaskRemove) {
+      const linked = t === 'tasks' ? [cur] : t === 'leads' ? this.byLead('tasks', id) : [];
+      for (const task of linked.filter((x) => x.zoho_event_uid)) await this.hooks.beforeTaskRemove(task);
+    }
     await this.adapter.remove(t, id);
     this.data[t] = this.data[t].filter((r) => r.id !== id);
     if (t === 'leads' && this.demo) {

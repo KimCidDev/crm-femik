@@ -46,9 +46,12 @@ O CRM segue o "Fluxo comercial Femik" e o procedimento "Tarefas obrigatórias, r
 
 As mesmas regras valem no navegador e no banco (RLS), por isso não dá para contorná-las pelo console.
 
-## Google Agenda
+## Agenda e Zoho Calendar (v0.4)
 
-Cada tarefa e reunião tem o botão **Adicionar ao Google Agenda**, que abre o evento já preenchido na agenda Google da pessoa que toca nele. A sincronização automática (OAuth) precisa de um projeto no Google Cloud com um *Client ID* e é o próximo passo.
+- A **Agenda** tem duas vistas: **Lista** (atrasadas, hoje, próximos dias) e **Calendário** (mês, semana, dia e lista, com a biblioteca FullCalendar). No calendário dá para arrastar uma reunião para reagendar.
+- **Fusos**: cada reunião guarda o instante absoluto (UTC) + o fuso de quem agendou. Cada pessoa vê no fuso do aparelho; quando é diferente, aparece o horário de origem.
+- **Zoho Calendar** (calendário partilhado *Femik Planning*): reuniões vão sempre; outras tarefas com o botão **Adicionar ao calendário**. Sincroniza nos dois sentidos (a cada 5 min e ao abrir a Agenda). Cada pessoa liga a própria conta Zoho em **Configurações → Zoho Calendar**.
+- Peças no Supabase: `supabase/zoho-calendar.sql`, `supabase/zoho-cron.sql` e a Edge Function `supabase/functions/zoho-calendar/index.ts`. Passo a passo em **`docs/zoho-calendar-setup.md`**.
 
 ## Estrutura
 
@@ -61,8 +64,14 @@ js/config.js            URL e chave do Supabase (vazio = demonstração)
 js/data.js              etapas, permissões, listas e dados iniciais
 js/store.js             camada de dados (localStorage ou Supabase)
 js/ui.js, js/forms.js   utilitários e formulários
-js/views/*.js           telas
+js/tz.js                datas com fuso (instante UTC + fuso de origem)
+js/zoho.js              integração com o Zoho Calendar (chama a Edge Function)
+js/views/*.js           telas (js/views/calendar.js = vista de calendário)
 supabase/schema.sql     banco, permissões, auditoria, storage
+supabase/zoho-calendar.sql   colunas e tabelas da integração com o Zoho Calendar
+supabase/zoho-cron.sql       sincronização automática a cada 5 minutos
+supabase/functions/zoho-calendar/index.ts   Edge Function (OAuth, sincronização)
+docs/zoho-calendar-setup.md  passo a passo da ligação ao Zoho
 ```
 
 ## Backup

@@ -8,6 +8,7 @@ import {
   assigneeForProfile,
 } from './flow-rules.js';
 import { esc, icon, opts, field, openModal, formData, toast, todayStr, fmtDate, fmtDateTime, avatar, $, $$ } from './ui.js';
+import { deviceTz, tzLabel, defaultDuration } from './tz.js';
 
 const nowISO = () => new Date().toISOString();
 const num = (v) => (v === '' || v === null || v === undefined ? null : Number(String(v).replace(',', '.')));
@@ -60,6 +61,7 @@ export async function applyEvent(leadId, eventId, d = {}) {
     created = await store.insert('tasks', {
       lead_id: leadId, title: (d.title || def.title).trim(), kind: def.kind || 'tarefa', assignee: d.assignee, owner_id: ownerFor(d.assignee),
       due_date: d.due, due_time: d.time || '', done: false, done_at: null, notes: '', mandatory: true, stage: newStage, event: ev.id,
+      tz: deviceTz(), ...((def.kind || 'tarefa') === 'reuniao' ? { duration_min: Number(d.duration) || defaultDuration(newStage) } : {}),
       history: [{ at: now, by: me, action: 'created', to: d.assignee, due: d.due, note: `Gatilho: ${ev.label}` }],
     });
   }
@@ -133,7 +135,7 @@ export function openEventDialog(leadId, { preset, onDone, onCancel } = {}) {
       if (!ev) { toast('Escolha o que aconteceu.', 'err'); return false; }
       const d = formData(form);
       const data = {
-        title: d.title, assignee: d.assignee, due: d.due, time: d.time, notes: (d.notes || '').trim(),
+        title: d.title, assignee: d.assignee, due: d.due, time: d.time, duration: d.duration, notes: (d.notes || '').trim(),
         reason: d.reason, reason_details: (d.reason_details || '').trim(), reason_text: (d.reason_text || '').trim(), reopen_stage: d.reopen_stage,
       };
       if ((ev.fields || []).includes('contract')) {
@@ -186,7 +188,8 @@ function detailHtml(lead, ev, openTask) {
         ${field('Tarefa *', `<input name="title" required value="${esc(def?.title || '')}">`, { full: true })}
         ${field('Responsável *', `<select name="assignee" required>${assigneeOpts(def?.assignee || 'isabel', def?.assignee || 'isabel')}</select>`, { hint: 'O CRM sugere; você pode trocar.' })}
         ${field(meeting ? 'Data da reunião *' : dueLabelField ? `${dueLabelField.split(':')[1]} *` : 'Prazo *', `<input name="due" type="date" required value="${esc(def ? computeDue(def.due, { lead }) : todayStr())}">`, { hint: meeting ? 'Confirme vídeo, horário e fuso com o cliente.' : (def ? `Regra: ${dueHint(def.due)}` : '') })}
-        ${meeting ? field('Horário', '<input name="time" type="time">', { hint: 'Horário de quem agenda.' }) : ''}
+        ${meeting ? field('Horário', '<input name="time" type="time">', { hint: `No seu fuso (${tzLabel(deviceTz())}). Cada pessoa vê no fuso dela.` }) : ''}
+        ${meeting && store.calReady ? field('Duração (min)', `<input name="duration" type="number" min="5" step="5" inputmode="numeric" value="${defaultDuration(ev.to)}">`, { hint: store.demo ? '' : 'Vai para o Femik Planning (Zoho).' }) : ''}
       </div></div>`);
   } else {
     out.push('<p class="ev-end">Depois deste registro não há próxima etapa ativa: a oportunidade fica encerrada.</p>');
@@ -241,7 +244,7 @@ export function historyDialog(task) {
       <dl class="infos one small"><div class="info"><dt>Criada por</dt><dd>${esc(store.profileName(task.created_by))} · ${fmtDateTime(task.created_at)}</dd></div>
       <div class="info"><dt>Responsável atual</dt><dd>${esc(assigneeLabel(task.assignee))} · prazo ${fmtDate(task.due_date)}</dd></div>
       ${task.done ? `<div class="info"><dt>Concluída</dt><dd>${fmtDateTime(task.done_at)}</dd></div>` : ''}</dl>
-      <ul class="audit">${rows.map((h) => `<li><span class="muted small">${fmtDateTime(h.at)}</span><div><strong>${esc(store.profileName(h.by))}</strong> ${esc(ACTION_LABEL[h.action] || h.action)}
+      <ul class="audit">${rows.map((h) => `<li><span class="muted small">${fmtDateTime(h.at)}</span><div><strong>${esc(h.by === 'zoho' ? 'Zoho Calendar' : store.profileName(h.by))}</strong> ${esc(ACTION_LABEL[h.action] || h.action)}
         ${h.from && h.from !== h.to ? ` de <b>${esc(assigneeLabel(h.from))}</b>` : ''}${h.to ? ` para <b>${esc(assigneeLabel(h.to))}</b>` : ''}
         ${h.due ? ` · prazo ${fmtDate(h.due)}${h.due_from && h.due_from !== h.due ? ` (antes ${fmtDate(h.due_from)})` : ''}` : ''}
         ${h.note ? `<div class="muted small">${esc(h.note)}</div>` : ''}</div></li>`).join('') || '<li class="muted">Sem registros.</li>'}</ul>`,

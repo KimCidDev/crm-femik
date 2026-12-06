@@ -97,7 +97,9 @@ export const UNITS = [
 ];
 export const unitLabel = (id) => (UNITS.find((u) => u.id === id) || {}).label || id;
 
-export const TABLES = ['profiles', 'leads', 'interactions', 'tasks', 'services', 'proposals', 'contracts', 'files', 'audit_log'];
+export const TABLES = ['profiles', 'leads', 'interactions', 'tasks', 'services', 'proposals', 'contracts', 'files', 'audit_log', 'zoho_events', 'calendar_settings'];
+// Tabelas da integração com o Zoho Calendar (supabase/zoho-calendar.sql): se ainda não existirem, o CRM funciona sem elas.
+export const OPTIONAL_TABLES = ['zoho_events', 'calendar_settings'];
 
 // ---------------------------------------------------------------------------
 // Dados iniciais — situação do comercial em 19 Nov 2026.
