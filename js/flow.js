@@ -2,7 +2,7 @@
 // obrigatória seguinte, transferir tarefas com histórico e corrigir etapas.
 
 import { store } from './store.js';
-import { stageLabel, stageNum, LOST_REASONS, CURRENCIES, PROJECT_STATUS, STAGES } from './data.js';
+import { stageLabel, stageNum, LOST_REASONS, LIMBO_REASONS, CURRENCIES, PROJECT_STATUS, STAGES } from './data.js';
 import {
   ASSIGNEES, assigneeLabel, membersOf, computeDue, dueHint, STAGE_TASK, availableEvents, eventById, REOPEN_STAGES,
   assigneeForProfile,
@@ -73,6 +73,12 @@ export async function applyEvent(leadId, eventId, d = {}) {
   if (effects.includes('won')) { patch.won_at = now; patch.status = 'cliente'; }
   if (effects.includes('lost')) { patch.lost_at = now; patch.lost_reason = d.reason || ''; }
   if (effects.includes('reopen')) { patch.closed_at = null; patch.lost_at = null; patch.lost_reason = ''; }
+  if (effects.includes('limbo')) {
+    if (!d.limbo_reason) throw new Error('Escolha por que o lead vai para o Limbo.');
+    // o motivo do Limbo fica em lost_reason (sem lost_at: não é perda); a data de revisão, na próxima ação
+    Object.assign(patch, { closed_at: null, lost_at: null, lost_reason: d.limbo_reason,
+      next_action: d.revisit ? 'Revisitar o lead do Limbo' : '', next_action_date: d.revisit || null });
+  }
   if (effects.includes('close')) { patch.closed_at = now; patch.next_action = ''; patch.next_action_date = null; }
   if (ev.contact) patch.last_contact_at = now;
   if (created) { patch.next_action = created.title; patch.next_action_date = created.due_date; }
@@ -94,6 +100,7 @@ export async function applyEvent(leadId, eventId, d = {}) {
   const parts = [`${stageNum(newStage)} · ${ev.label}`];
   if (d.reason) parts.push(`Motivo: ${d.reason}${d.reason_details ? ` — ${d.reason_details}` : ''}`);
   if (d.reason_text) parts.push(`Motivo: ${d.reason_text}`);
+  if (effects.includes('limbo')) parts.push(`Motivo do Limbo: ${d.limbo_reason}${d.revisit ? ` · revisitar em ${fmtDate(d.revisit)}` : ''}`);
   if (created) parts.push(`Próxima tarefa: ${created.title} → ${assigneeLabel(created.assignee)}, até ${fmtDate(created.due_date)}`);
   if (effects.includes('close')) parts.push('Oportunidade encerrada.');
   if (d.notes) parts.push(d.notes);
@@ -137,6 +144,7 @@ export function openEventDialog(leadId, { preset, onDone, onCancel } = {}) {
       const data = {
         title: d.title, assignee: d.assignee, due: d.due, time: d.time, duration: d.duration, notes: (d.notes || '').trim(),
         reason: d.reason, reason_details: (d.reason_details || '').trim(), reason_text: (d.reason_text || '').trim(), reopen_stage: d.reopen_stage,
+        limbo_reason: d.limbo_reason, revisit: d.revisit || '',
       };
       if ((ev.fields || []).includes('contract')) {
         data.contract = {
@@ -146,7 +154,7 @@ export function openEventDialog(leadId, { preset, onDone, onCancel } = {}) {
       }
       await applyEvent(leadId, ev.id, data);
       saved = true;
-      toast(ev.task ? 'Evento registrado. Próxima tarefa criada.' : 'Evento registrado. Oportunidade encerrada.');
+      toast(ev.task ? 'Evento registrado. Próxima tarefa criada.' : (ev.effects || []).includes('limbo') ? 'Lead movido para o Limbo.' : 'Evento registrado. Oportunidade encerrada.');
       onDone && onDone();
     },
   });
@@ -160,6 +168,10 @@ function detailHtml(lead, ev, openTask) {
   if (f.includes('reason')) {
     out.push(`<div class="grid2">${field('Motivo do encerramento *', `<select name="reason" required>${opts(LOST_REASONS, '', { empty: 'Escolha o motivo' })}</select>`)}
       ${field('Detalhes', '<input name="reason_details" placeholder="O que pesou na decisão?">')}</div>`);
+  }
+  if (f.includes('limbo')) {
+    out.push(`<div class="grid2">${field('Por que vai para o Limbo? *', `<select name="limbo_reason" required>${opts(LIMBO_REASONS, '', { empty: 'Escolha o motivo' })}</select>`)}
+      ${field('Revisitar em', `<input name="revisit" type="date" min="${todayStr()}">`, { hint: 'Opcional: uma data para dar outra olhada.' })}</div>`);
   }
   if (f.includes('reason_text')) out.push(field('Motivo da reprogramação *', '<input name="reason_text" required placeholder="Ex.: pagamento da entrada atrasou">', { full: true }));
   if (f.includes('reopen_stage')) {
@@ -191,6 +203,8 @@ function detailHtml(lead, ev, openTask) {
         ${meeting ? field('Horário', '<input name="time" type="time">', { hint: `No seu fuso (${tzLabel(deviceTz())}). Cada pessoa vê no fuso dela.` }) : ''}
         ${meeting && store.calReady ? field('Duração (min)', `<input name="duration" type="number" min="5" step="5" inputmode="numeric" value="${defaultDuration(ev.to)}">`, { hint: store.demo ? '' : 'Vai para o Femik Planning (Zoho).' }) : ''}
       </div></div>`);
+  } else if (f.includes('limbo')) {
+    out.push('<p class="ev-end ev-limbo">O lead sai do funil ativo, sem tarefa obrigatória, mas <b>não é cancelado</b>: fica guardado no Limbo com o histórico, para ser retomado quando um novo contexto justificar outro contato ou proposta.</p>');
   } else {
     out.push('<p class="ev-end">Depois deste registro não há próxima etapa ativa: a oportunidade fica encerrada.</p>');
   }

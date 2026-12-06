@@ -661,3 +661,21 @@ p.zoho-bar { margin: 0 0 12px; }
 @media (max-width: 600px) { .phead .head-actions .btn span { display: none; } .phead .head-actions { display: flex; gap: 6px; } .phead .head-actions .btn { padding: 0 12px; } }
 .bottom-nav a span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 400px) { .bottom-nav a span, .bottom-nav button span { font-size: 0.6rem; letter-spacing: -0.01em; } }
+
+/* --- Limbo de leads (v0.6.0) ---------------------------------------------------- */
+:root { --limbo: #94a3b8; --limbo-bg: rgba(148, 163, 184, 0.14); }
+:root[data-theme="light"] { --limbo: #64748b; --limbo-bg: rgba(100, 116, 139, 0.12); }
+.stage-limbo, .stage.ph-limbo { background: var(--limbo-bg); color: var(--limbo); }
+.kcol-limbo { border-style: dashed; }
+.kcol-limbo .kcol-head span { color: var(--limbo); }
+.stepper li.limbo { background: var(--limbo); }
+.ev-limbo { border-left: 3px solid var(--limbo); }
+@media (min-width: 760px) { .kpis.kpis-3 { grid-template-columns: repeat(3, 1fr); } }
+.limbo-list { display: grid; gap: 12px; }
+@media (min-width: 900px) { .limbo-list { grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); align-items: start; } }
+.limbo-card { border-left: 3px solid var(--limbo); }
+.limbo-top { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; }
+.limbo-name { font-size: 1.05rem; margin: 0 0 2px; }
+.limbo-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; margin: 12px 0; font-size: 0.86rem; }
+.limbo-facts dt { color: var(--muted); font-size: 0.74rem; font-weight: 600; }
+.limbo-facts dd { margin: 1px 0 0; overflow-wrap: anywhere; }

@@ -115,8 +115,9 @@ export function renderDetail(el, { params, navigate, refresh }) {
       </div>
     </header>
     <ol class="stepper" aria-label="Etapas do fluxo">
-      ${STAGES.filter((s) => s.id !== 'perdido').map((s, i) => `<li class="${lead.stage === 'perdido' ? '' : i < cur ? 'past' : i === cur ? 'now' : ''}" title="${esc(s.n)} · ${esc(s.label)}"><span>${esc(s.n)}</span></li>`).join('')}
+      ${STAGES.filter((s) => s.id !== 'perdido' && s.id !== 'limbo').map((s, i) => `<li class="${['perdido', 'limbo'].includes(lead.stage) ? '' : i < cur ? 'past' : i === cur ? 'now' : ''}" title="${esc(s.n)} · ${esc(s.label)}"><span>${esc(s.n)}</span></li>`).join('')}
       ${lead.stage === 'perdido' ? '<li class="now lost" title="14 · Perdido / sem retorno"><span>14</span></li>' : ''}
+      ${lead.stage === 'limbo' ? '<li class="now limbo" title="Limbo: fora do funil ativo, com potencial"><span>L</span></li>' : ''}
     </ol>
     <nav class="tabs" role="tablist">
       ${TABS.map(([id, label]) => `<a role="tab" href="#/lead/${lead.id}/${id}" class="${tab === id ? 'on' : ''}" aria-selected="${tab === id}">${label}${counts[id] ? ` <span class="count">${counts[id]}</span>` : ''}</a>`).join('')}
@@ -156,6 +157,7 @@ function tabResumo(body, lead, { navigate, refresh }) {
           ${info('Último contato', lead.last_contact_at ? `${fmtDate(lead.last_contact_at)} <span class="muted">(${esc(relDays(lead.last_contact_at))})</span>` : '')}
           ${info('Cadastrado em', fmtDate(lead.created_at))}
           ${lead.stage === 'perdido' ? info('Motivo da perda', esc(lead.lost_reason)) : ''}
+          ${lead.stage === 'limbo' ? info('No Limbo desde', `${fmtDate(lead.stage_changed_at)} · ${esc(lead.lost_reason || '—')}`) : ''}
           ${info('Origem dos dados (LGPD)', lead.consent ? 'Confirmada' : '<span class="late-text">Não confirmada</span>')}
         </dl>
         ${lead.notes ? `<h3 class="sub-title">Anotações</h3><p class="notes">${esc(lead.notes)}</p>` : ''}
@@ -171,6 +173,9 @@ function tabResumo(body, lead, { navigate, refresh }) {
               ${store.can('edit') ? '<button class="btn btn-ghost btn-sm" id="m-transfer">Transferir</button>' : ''}
               <button class="btn btn-ghost btn-sm" id="m-history">Histórico</button>
             </div>`
+          : lead.stage === 'limbo' ? `<p class="muted">No Limbo desde ${fmtDate(lead.stage_changed_at)}${lead.lost_reason ? ` · ${esc(lead.lost_reason)}` : ''}. Sem tarefa obrigatória até ser retomado.</p>
+            ${lead.next_action_date ? `<p class="small">Revisitar em <b class="${lead.next_action_date <= todayStr() ? 'late-text' : ''}">${fmtDate(lead.next_action_date)}</b> <span class="muted">(${esc(relDays(lead.next_action_date))})</span></p>` : ''}
+            ${store.can('edit') ? '<button class="btn btn-primary btn-sm" id="m-event">Retomar ou encerrar</button>' : ''}`
           : lead.closed_at ? `<p class="muted">Oportunidade encerrada em ${fmtDate(lead.closed_at)}. Não há próxima etapa ativa.</p>${lead.stage === 'perdido' && store.can('edit') ? '<button class="btn btn-ghost btn-sm" id="m-event">Reabrir</button>' : ''}`
           : `<p class="late-text">Esta etapa está sem tarefa obrigatória.</p>${store.can('edit') ? '<button class="btn btn-primary btn-sm" id="m-create">Criar a tarefa da etapa</button>' : ''}`}
           ${store.can('admin') ? '<div class="row-btns"><button class="link" id="m-fix">Corrigir etapa (administrador)</button></div>' : ''}

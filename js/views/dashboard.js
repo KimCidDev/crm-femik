@@ -56,9 +56,9 @@ export function render(el, { refresh }) {
   const mine = store.all('tasks').filter((t) => !t.done && isMine(t) && t.due_date <= addDays(today, 7))
     .sort((a, b) => (a.due_date + (a.due_time || '99')).localeCompare(b.due_date + (b.due_time || '99'))).slice(0, 6);
 
-  const funnel = STAGES.filter((s) => s.id !== 'perdido').map((s) => ({ ...s, n: s.n, count: leads.filter((l) => l.stage === s.id && !l.closed_at).length }));
+  const funnel = STAGES.filter((s) => s.id !== 'perdido' && s.id !== 'limbo').map((s) => ({ ...s, n: s.n, count: leads.filter((l) => l.stage === s.id && !l.closed_at).length }));
   const maxN = Math.max(1, ...funnel.map((f) => f.count));
-  const byCountry = COUNTRIES.map((c) => ({ c, n: leads.filter((l) => l.country === c && l.stage !== 'perdido' && !l.closed_at).length }));
+  const byCountry = COUNTRIES.map((c) => ({ c, n: leads.filter((l) => l.country === c && !['perdido', 'limbo'].includes(l.stage) && !l.closed_at).length }));
   const maxC = Math.max(1, ...byCountry.map((x) => x.n));
   const first = store.user.name.split(' ')[0];
 

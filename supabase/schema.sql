@@ -45,7 +45,7 @@ update public.leads set stage = case stage when 'contato' then 'apresentacao' wh
  where stage in ('contato','reuniao','diagnostico','proposta');
 alter table public.leads drop constraint if exists leads_stage_check;
 alter table public.leads add constraint leads_stage_check check (stage in
-  ('novo','apresentacao','followup','r3','form_r3','form_ok','escopo','r4','negociacao','decisao','ganho','execucao','posvenda','perdido'));
+  ('novo','apresentacao','followup','r3','form_r3','form_ok','escopo','r4','negociacao','decisao','ganho','execucao','posvenda','perdido','limbo'));
 alter table public.leads drop constraint if exists leads_urgency_check;
 alter table public.leads add constraint leads_urgency_check check (urgency in ('alta','normal','baixa'));
 create index if not exists leads_owner_idx on public.leads (owner_id);

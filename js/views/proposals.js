@@ -57,7 +57,7 @@ export function renderList(el, { navigate, refresh }) {
       }).join('')}</tbody></table>` : emptyState('Nenhuma proposta ainda.', store.can('edit') ? `<button class="btn btn-ghost" id="new-prop-2">${icon('plus')}<span>Criar a primeira proposta</span></button>` : '')}</div>`;
   $('#f-status', el).addEventListener('change', (e) => { filters.status = e.target.value; refresh(); });
   const pick = () => {
-    const leads = store.all('leads').filter((l) => l.stage !== 'perdido').sort((a, b) => a.company.localeCompare(b.company));
+    const leads = store.all('leads').filter((l) => !['perdido', 'limbo'].includes(l.stage)).sort((a, b) => a.company.localeCompare(b.company));
     openModal({
       title: 'Nova proposta',
       submitLabel: 'Criar proposta',

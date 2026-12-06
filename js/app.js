@@ -18,6 +18,7 @@ import * as reports from './views/reports.js';
 import * as team from './views/team.js';
 import * as settings from './views/settings.js';
 import * as programacao from './views/programacao.js';
+import * as limbo from './views/limbo.js';
 
 const NAV = [
   { id: 'painel', label: 'Painel', icon: 'painel', href: '#/', main: true },
@@ -27,6 +28,7 @@ const NAV = [
   { id: 'programacao', label: 'Programação', short: 'Correrias', icon: 'quadro', href: '#/programacao', main: true },
   { id: 'propostas', label: 'Propostas', icon: 'propostas', href: '#/propostas' },
   { id: 'clientes', label: 'Clientes ativos', icon: 'clientes', href: '#/clientes' },
+  { id: 'limbo', label: 'Limbo', icon: 'limbo', href: '#/limbo' },
   { id: 'relatorios', label: 'Relatórios', icon: 'relatorios', href: '#/relatorios' },
   { id: 'equipe', label: 'Equipe e serviços', icon: 'equipe', href: '#/equipe' },
   { id: 'config', label: 'Configurações', icon: 'config', href: '#/config' },
@@ -46,6 +48,7 @@ function parseRoute() {
     case 'propostas': return { nav: 'propostas', view: proposals.renderList };
     case 'proposta': return { nav: 'propostas', view: proposals.renderEditor, params: { id: b } };
     case 'clientes': return { nav: 'clientes', view: clients.render };
+    case 'limbo': return { nav: 'limbo', view: limbo.render };
     case 'relatorios': return { nav: 'relatorios', view: reports.render };
     case 'equipe': return { nav: 'equipe', view: team.render };
     case 'config': return { nav: 'config', view: settings.render };

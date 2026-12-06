@@ -10,7 +10,7 @@ export const CONFIG = {
   SUPABASE_ANON_KEY: 'sb_publishable_sM1AoKfjlf3DT-06WdCYcA_xTTZtmTU', // chave publishable (pública por desenho)
   STORAGE_BUCKET: 'documentos',
   APP_NAME: 'CRM Femik',
-  VERSION: '0.5.1',
+  VERSION: '0.6.0',
 };
 
 export const DEMO_MODE = !CONFIG.SUPABASE_URL || !CONFIG.SUPABASE_ANON_KEY;

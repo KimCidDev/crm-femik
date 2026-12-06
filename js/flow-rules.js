@@ -161,13 +161,19 @@ export const EVENTS = [
   // 13 → encerramento
   { id: 'dossie_entregue', label: 'Dossiê Final entregue: encerrar a oportunidade', from: ['posvenda'], to: null, effects: ['close', 'project_done'], contact: 'email',
     task: null, when: (c) => !c.lead.closed_at },
+  // Limbo → retomar (o "Mover para o Limbo" fica no fim, como 3.ª opção depois de Perdido)
+  { id: 'retomar', label: 'Retomar: um novo contexto justifica novo contato ou proposta', from: ['limbo'], to: '$pick', effects: ['reopen'],
+    task: { fromStage: true }, fields: ['reopen_stage'] },
   // 14 perdido (saída alternativa)
-  { id: 'perdido', label: 'Perdido / sem retorno (recusa ou encerramento)', from: [...OPEN_STAGES, 'ganho'], to: 'perdido', effects: ['lost'],
+  { id: 'perdido', label: 'Perdido / sem retorno (recusa ou encerramento)', from: [...OPEN_STAGES, 'ganho', 'limbo'], to: 'perdido', effects: ['lost'],
     task: STAGE_TASK.perdido, fields: ['reason'] },
   { id: 'encerrar', label: 'Motivo registrado: encerrar a oportunidade', from: ['perdido'], to: null, effects: ['close'],
     task: null, when: (c) => !c.lead.closed_at },
   { id: 'reabrir', label: 'Reabrir: retomada definida', from: ['perdido'], to: '$pick', effects: ['reopen'],
     task: { fromStage: true }, fields: ['reopen_stage'] },
+  // Limbo: a partir do primeiro contato. Sai do funil ativo sem ser cancelado; volta quando houver novo contexto.
+  { id: 'limbo', label: 'Mover para o Limbo: tem potencial, mas sem resposta, interesse ou data', from: [...OPEN_STAGES.filter((s) => s !== 'novo'), 'perdido'], to: 'limbo', effects: ['limbo'],
+    task: null, fields: ['limbo'] },
 ];
 
 export function availableEvents(lead, openTask) {
@@ -176,6 +182,7 @@ export function availableEvents(lead, openTask) {
 }
 export const eventById = (id) => EVENTS.find((e) => e.id === id);
 export const REOPEN_STAGES = ['novo', 'apresentacao', 'followup', 'r3', 'decisao'];
+export const isLimbo = (lead) => lead?.stage === 'limbo';
 
 // --- migração dos dados guardados no aparelho (versão 0.1 → 0.2) ------------------
 export function migrateData(data) {

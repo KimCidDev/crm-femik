@@ -16,6 +16,8 @@ export const STAGES = [
   { id: 'execucao',     n: '12', label: 'Em execução',                       phase: 'cliente' },
   { id: 'posvenda',     n: '13', label: 'Fechamento e pós-venda',            phase: 'cliente' },
   { id: 'perdido',      n: '14', label: 'Perdido / sem retorno',             phase: 'perdido' },
+  // Limbo (dez 2026): fora do funil ativo, mas com potencial. Entre continuar e cancelar.
+  { id: 'limbo',        n: 'L',  label: 'Limbo',                             phase: 'limbo' },
 ];
 // Etapas de oportunidade em aberto (antes da decisão de compra).
 export const OPEN_STAGES = ['novo', 'apresentacao', 'followup', 'r3', 'form_r3', 'form_ok', 'escopo', 'r4', 'negociacao', 'decisao'];
@@ -40,6 +42,7 @@ export const CURRENCY_BY_COUNTRY = { 'Brasil': 'BRL', 'Canadá': 'CAD', 'Espanha
 
 export const SOURCES = ['Prospecção ativa', 'Indicação', 'Site Femik', 'Instagram', 'WhatsApp', 'Evento / presencial', 'LinkedIn', 'Outro'];
 export const SERVICE_CATEGORIES = ['Websites', 'Tráfego', 'Automação', 'Análise de Dados'];
+export const LIMBO_REASONS = ['Sem resposta', 'Sem interesse no momento', 'Não quis marcar uma data', 'Sem orçamento agora', 'Mudança de contexto do cliente', 'Outro'];
 export const LOST_REASONS = ['Preço', 'Sem orçamento agora', 'Escolheu concorrente', 'Sem resposta', 'Adiou / timing', 'Fora do perfil', 'Outro'];
 
 export const INTERACTION_TYPES = [

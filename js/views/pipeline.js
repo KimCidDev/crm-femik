@@ -24,9 +24,10 @@ export function render(el, { navigate, refresh }) {
       <div class="kcard-top"><strong>${esc(l.company)}</strong>${avatar(store.profile(l.owner_id), 'sm')}</div>
       <div class="kcard-meta">${esc([l.city, l.country].filter(Boolean).join(', '))}</div>
       ${l.value_estimate ? `<div class="kcard-value">${money(l.value_estimate, l.currency)}</div>` : ''}
-      ${l.stage === 'perdido' && l.lost_reason ? `<div class="kcard-next">Motivo: ${esc(l.lost_reason)}</div>` : ''}
+      ${['perdido', 'limbo'].includes(l.stage) && l.lost_reason ? `<div class="kcard-next">Motivo: ${esc(l.lost_reason)}</div>` : ''}
+      ${l.stage === 'limbo' && l.next_action_date ? `<div class="kcard-next ${l.next_action_date <= today ? 'late' : ''}">${icon('calendar')}<span>Revisitar ${esc(relDays(l.next_action_date))}</span></div>` : ''}
       ${t ? `<div class="kcard-next ${overdue ? 'late' : ''}">${overdue ? icon('alert') : icon('tarefas')}<span>${esc(t.title)}<br><b>${esc(assigneeLabel(t.assignee))}</b> · ${esc(relDays(t.due_date))}</span></div>`
-        : l.closed_at ? '<div class="kcard-next">Encerrado</div>' : '<div class="kcard-next late">' + icon('alert') + '<span>Sem tarefa obrigatória</span></div>'}
+        : l.closed_at ? '<div class="kcard-next">Encerrado</div>' : l.stage === 'limbo' ? '' : '<div class="kcard-next late">' + icon('alert') + '<span>Sem tarefa obrigatória</span></div>'}
     </article>`;
   };
 
