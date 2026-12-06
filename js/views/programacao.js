@@ -272,8 +272,13 @@ export function itemForm(it, refresh) {
         title: d.title.trim(), notes: (d.notes || '').trim(), due_date: d.due_date || null, lead_id: d.lead_id || null,
         owner_id: store.can('edit') ? (d.owner_id || null) : me(),
       };
+      // um só pedido ao servidor: dados + coluna (antes eram dois seguidos)
+      if (d.status !== it.status) {
+        Object.assign(patch, { status: d.status, position: nextPosition(d.status, it.id) });
+        if (d.status === 'feito') patch.done_at = new Date().toISOString();
+        if (it.status === 'feito') patch.done_at = null;
+      }
       await store.update('team_items', it.id, patch);
-      if (d.status !== it.status) await moveItem(store.get('team_items', it.id), d.status);
       toast('Salvo.');
       refresh();
     } : null,

@@ -82,6 +82,13 @@ class LocalAdapter {
 }
 
 // ---------------------------------------------------------------------------
+const isNetworkError = (e) => /failed to fetch|networkerror|load failed|network request failed|fetch failed/i.test(`${e?.message || ''} ${e?.details || ''}`);
+function friendlyError(e) {
+  if (isNetworkError(e)) return 'Sem ligação com o servidor. Verifique a internet e tente de novo — nada foi perdido do que está na tela.';
+  if (e?.code === '42501' || /row-level security/i.test(e?.message || '')) return 'Você não tem permissão para esta alteração.';
+  return e?.message || 'Algo deu errado.';
+}
+
 class SupabaseAdapter {
   constructor() { this.kind = 'supabase'; this.sb = null; this.missing = new Set(); }
   // tabelas do Zoho Calendar ainda não criadas (supabase/zoho-calendar.sql)
@@ -121,19 +128,28 @@ class SupabaseAdapter {
     if (error) throw new Error(error.message);
   }
   async signOut() { await this.sb.auth.signOut(); }
+  // Falha de rede (internet oscilou, aba em segundo plano no iPhone…): tenta mais 2 vezes antes de desistir.
+  async retry(run, { onDuplicate } = {}) {
+    for (let attempt = 0; ; attempt++) {
+      const res = await run();
+      if (!res.error) return res;
+      if (onDuplicate && attempt > 0 && res.error.code === '23505') return onDuplicate(); // a 1.ª tentativa tinha chegado
+      if (!isNetworkError(res.error) || attempt >= 2) throw new Error(friendlyError(res.error));
+      await new Promise((r) => setTimeout(r, 700 * (attempt + 1)));
+    }
+  }
   async insert(t, row) {
-    const { data, error } = await this.sb.from(t).insert(row).select().single();
-    if (error) throw new Error(error.message);
+    const { data } = await this.retry(() => this.sb.from(t).insert(row).select().single(), {
+      onDuplicate: () => this.sb.from(t).select('*').eq('id', row.id).single(),
+    });
     return data;
   }
   async update(t, id, patch) {
-    const { data, error } = await this.sb.from(t).update(patch).eq('id', id).select().single();
-    if (error) throw new Error(error.message);
+    const { data } = await this.retry(() => this.sb.from(t).update(patch).eq('id', id).select().single());
     return data;
   }
   async remove(t, id) {
-    const { error } = await this.sb.from(t).delete().eq('id', id);
-    if (error) throw new Error(error.message);
+    await this.retry(() => this.sb.from(t).delete().eq('id', id));
   }
   async upload(file, leadId) {
     const safe = file.name.normalize('NFD').replace(/[^\w.\-]+/g, '_');
