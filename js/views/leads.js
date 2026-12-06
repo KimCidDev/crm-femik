@@ -16,6 +16,9 @@ import { openMandatory, openEventDialog, transferDialog, historyDialog, stageTas
 import { taskItem, bindTaskList } from './tasks.js';
 import { newProposal } from './proposals.js';
 
+// Só gera link para http(s): um endereço "javascript:" gravado fora do formulário não vira código
+const safeUrl = (u) => (/^https?:\/\//i.test(String(u || '').trim()) ? String(u).trim() : '');
+
 const filters = { q: '', stage: '', country: '', owner: '', status: '' };
 
 export function stageChip(stage, closed) {
@@ -106,7 +109,7 @@ export function renderDetail(el, { params, navigate, refresh }) {
         ${wa ? `<a class="qbtn wa" href="${esc(waLink(wa, lead.contact_name ? `Olá ${lead.contact_name}, ` : 'Olá, '))}" target="_blank" rel="noopener">${icon('whatsapp')}<span>WhatsApp</span></a>` : ''}
         ${lead.phone ? `<a class="qbtn" href="tel:+${esc(onlyDigits(lead.phone))}">${icon('phone')}<span>Ligar</span></a>` : ''}
         ${lead.email ? `<a class="qbtn" href="mailto:${esc(lead.email)}">${icon('mail')}<span>E-mail</span></a>` : ''}
-        ${lead.website ? `<a class="qbtn" href="${esc(lead.website)}" target="_blank" rel="noopener">${icon('compass')}<span>Site</span></a>` : ''}
+        ${safeUrl(lead.website) ? `<a class="qbtn" href="${esc(safeUrl(lead.website))}" target="_blank" rel="noopener">${icon('compass')}<span>Site</span></a>` : ''}
         ${canEdit && evs.length ? `<button class="qbtn primary" id="event">${icon('check')}<span>Registrar evento</span></button>` : ''}
         ${canEdit ? `<button class="qbtn" id="log">${icon('history')}<span>Anotar atendimento</span></button>` : ''}
       </div>
@@ -143,7 +146,7 @@ function tabResumo(body, lead, { navigate, refresh }) {
           ${info('Telefone', lead.phone ? `<a href="tel:+${esc(onlyDigits(lead.phone))}">${esc(lead.phone)}</a>` : '')}
           ${info('WhatsApp', lead.whatsapp ? `<a href="${esc(waLink(lead.whatsapp))}" target="_blank" rel="noopener">${esc(lead.whatsapp)}</a>` : '')}
           ${info('E-mail', lead.email ? `<a href="mailto:${esc(lead.email)}">${esc(lead.email)}</a>` : '')}
-          ${info('Site', lead.website ? `<a href="${esc(lead.website)}" target="_blank" rel="noopener">${esc(lead.website.replace(/^https?:\/\//, '').replace(/\/$/, ''))}</a>` : '')}
+          ${info('Site', safeUrl(lead.website) ? `<a href="${esc(safeUrl(lead.website))}" target="_blank" rel="noopener">${esc(lead.website.replace(/^https?:\/\//, '').replace(/\/$/, ''))}</a>` : '')}
           ${info('País e cidade', esc([lead.city, lead.country].filter(Boolean).join(', ')))}
           ${info('Segmento', esc(lead.segment))}
           ${info('Serviços de interesse', esc(lead.service_interest))}

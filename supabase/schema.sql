@@ -198,15 +198,19 @@ end $$;
 -- Administração só para o Kim: o e-mail do administrador fica fixo aqui.
 create or replace function public.crm_admin_email() returns text language sql immutable as $$ select 'kim@femik.ca'::text $$;
 
--- perfil automático para cada novo usuário: o Kim vira administrador; os outros, Equipe
+-- perfil automático para cada novo usuário: o Kim vira administrador; qualquer outra conta
+-- nasce SEM ACESSO (inativa) até o Kim ativá-la em Equipe — negar por padrão.
+-- (Além disso, desligue "Allow new users to sign up" no Supabase e convide pelo painel.)
 create or replace function public.crm_new_user() returns trigger
 language plpgsql security definer set search_path = public as $$
+declare is_admin boolean := lower(coalesce(new.email, '')) = public.crm_admin_email();
 begin
-  insert into public.profiles (id, email, name, role)
+  insert into public.profiles (id, email, name, role, active)
   values (
     new.id, coalesce(new.email, ''),
     coalesce(new.raw_user_meta_data ->> 'name', initcap(split_part(coalesce(new.email, ''), '@', 1))),
-    case when lower(coalesce(new.email, '')) = public.crm_admin_email() then 'admin' else 'comercial' end
+    case when is_admin then 'admin' else 'comercial' end,
+    is_admin
   )
   on conflict (id) do nothing;
   return new;
