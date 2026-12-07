@@ -249,7 +249,7 @@ class Store {
       if (i >= 0) list[i] = row; else if (table === 'audit_log') list.unshift(row); else list.push(row);
       if (table === 'profiles' && this.user && row.id === this.user.id) this.user = row;
     }
-    this.emit({ remote: true, table });
+    this.emit({ remote: true, table, eventType, row });
   }
 
   // --- leitura -------------------------------------------------------------

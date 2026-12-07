@@ -233,6 +233,12 @@ async function boot() {
   store.on((info) => {
     updateBadge();
     if (!info.remote) return;
+    // Raio-X respondido pelo cliente (chegou direto do site): avisa quem está com o CRM aberto
+    if (info.table === 'form_responses' && info.eventType === 'INSERT' && info.row && info.row.received_via === 'edge') {
+      const lead = store.get('leads', info.row.lead_id);
+      const name = (lead && lead.company) || info.row.company || 'lead';
+      toast(info.row.origin === 'site' ? `Novo lead pelo site: ${name} respondeu o Raio-X.` : `Novo Raio-X: ${name} respondeu o formulário.`);
+    }
     // alterações feitas por outra pessoa (ou pela sincronização do Zoho): atualiza a tela
     // se ninguém estiver a escrever; várias alterações seguidas viram um redesenho só
     clearTimeout(remoteTimer);

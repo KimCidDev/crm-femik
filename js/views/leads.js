@@ -15,7 +15,7 @@ import { assigneeLabel, availableEvents } from '../flow-rules.js';
 import { openMandatory, openEventDialog, transferDialog, historyDialog, stageTaskDialog, assigneeAvatars } from '../flow.js';
 import { taskItem, bindTaskList } from './tasks.js';
 import { newProposal } from './proposals.js';
-import { codeCardHtml, bindCodeCard, tabRaioX, responsesOf } from './raiox-panel.js';
+import { codeCardHtml, bindCodeCard, tabRaioX, responsesOf, hasNewResponse } from './raiox-panel.js';
 
 // Só gera link para http(s): um endereço "javascript:" gravado fora do formulário não vira código
 const safeUrl = (u) => (/^https?:\/\//i.test(String(u || '').trim()) ? String(u).trim() : '');
@@ -122,7 +122,7 @@ export function renderDetail(el, { params, navigate, refresh }) {
       ${lead.stage === 'limbo' ? '<li class="now limbo" title="Limbo: fora do funil ativo, com potencial"><span>L</span></li>' : ''}
     </ol>
     <nav class="tabs" role="tablist">
-      ${TABS.map(([id, label]) => `<a role="tab" href="#/lead/${lead.id}/${id}" class="${tab === id ? 'on' : ''}" aria-selected="${tab === id}">${label}${counts[id] ? ` <span class="count">${counts[id]}</span>` : ''}</a>`).join('')}
+      ${TABS.map(([id, label]) => `<a role="tab" href="#/lead/${lead.id}/${id}" class="${tab === id ? 'on' : ''}" aria-selected="${tab === id}">${label}${counts[id] ? ` <span class="count">${counts[id]}</span>` : ''}${id === 'raiox' && hasNewResponse(lead.id) ? ' <span class="rx-new">novo</span>' : ''}</a>`).join('')}
     </nav>
     <div id="tab-body"></div>`;
 
@@ -171,6 +171,7 @@ function tabResumo(body, lead, { navigate, refresh }) {
             <div class="must-meta">${assigneeAvatars(must)}<span><b>${esc(assigneeLabel(must.assignee))}</b> · ${fmtDate(must.due_date)}${must.due_time ? ` ${esc(must.due_time)}` : ''}
               <span class="${must.due_date < todayStr() ? 'late-text' : 'muted'}">(${esc(relDays(must.due_date))})</span></span></div>
             <div class="row-btns">
+              ${store.can('edit') && must.stage === 'form_r3' && responsesOf(lead.id).length && availableEvents(lead, must).some((e) => e.id === 'form_recebido') ? '<button class="btn btn-primary btn-sm" id="m-form">Registrar: Formulário R3 recebido</button>' : ''}
               ${store.can('edit') ? '<button class="btn btn-primary btn-sm" id="m-event">Concluir: registrar evento</button>' : ''}
               ${store.can('edit') ? '<button class="btn btn-ghost btn-sm" id="m-transfer">Transferir</button>' : ''}
               <button class="btn btn-ghost btn-sm" id="m-history">Histórico</button>
@@ -205,6 +206,7 @@ function tabResumo(body, lead, { navigate, refresh }) {
   const ed = $('#edit', body); if (ed) ed.addEventListener('click', () => leadForm(lead, { onSaved: refresh }));
   bindCodeCard(body, lead, { refresh });
   const me = $('#m-event', body); if (me) me.addEventListener('click', () => openEventDialog(lead.id, { onDone: refresh }));
+  const mfo = $('#m-form', body); if (mfo) mfo.addEventListener('click', () => openEventDialog(lead.id, { preset: 'form_recebido', onDone: refresh }));
   const mt = $('#m-transfer', body); if (mt) mt.addEventListener('click', () => transferDialog(must, { onDone: refresh }));
   const mh = $('#m-history', body); if (mh) mh.addEventListener('click', () => historyDialog(must));
   const mc = $('#m-create', body); if (mc) mc.addEventListener('click', () => stageTaskDialog(lead, { onDone: refresh }));

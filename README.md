@@ -71,22 +71,23 @@ Liga o CRM ao formulário **femik.ca/form** (repo `femik-site`, pasta `form/`).
 **Ligar no Supabase:** SQL Editor → rodar `supabase/raio-x.sql` → Settings → Data API → expor `lead_codes` e
 `form_responses` → recarregar o CRM → Configurações → "Gerar códigos que faltam".
 
-### Raio-X: ativar o envio direto (preparado, desligado)
+### Raio-X: envio direto para o CRM
 
-Hoje as respostas chegam por e-mail e são coladas no CRM. Para receber direto no banco:
+O formulário manda as respostas **primeiro para o CRM** (Edge Function `raio-x`). Se o CRM confirmar que gravou, sai só um **e-mail curto de aviso** para contato@ (com o link do lead); se o CRM falhar ou demorar mais de 12 s, sai o **e-mail completo** como cópia de segurança, e a aba Raio-X tem a importação manual (plano B). Quem está com o CRM aberto vê um aviso na hora, e a aba Raio-X ganha a marca "novo" até ser aberta. Na etapa 05, o cartão da tarefa oferece "Registrar: Formulário R3 recebido" (o fluxo não avança sozinho).
+
+Para publicar a função:
 
 1. Supabase → Edge Functions → **Deploy a new function** → nome `raio-x` → colar `supabase/functions/raio-x/index.ts`.
    Em *Settings* da função, **desligar "Verify JWT"** (o formulário é público; a função faz as próprias checagens).
 2. (Opcional) Secrets: `ALLOWED_ORIGINS` (padrão `https://femik.ca,https://www.femik.ca`) e `SITE_LEAD_OWNER`
    (padrão `isabel@femik.ca`). A chave de serviço já existe dentro do Supabase e **nunca** vai para o site.
-3. No `femik-site/form/form.js`, preencher `CONFIG.crmIntake` com `https://<projeto>.supabase.co/functions/v1/raio-x`.
+3. No `femik-site/form/form.js`, `CONFIG.crmIntake` = `https://vtsadzpnrueugqrvdpux.supabase.co/functions/v1/raio-x` (já preenchido).
 4. Testar com um código real de um lead e uma resposta "pelo site" (sem código).
 
 O que a função faz: código de convite válido e emitido pelo CRM → liga a resposta ao lead (códigos antigos também);
 código inválido ou desconhecido → não grava nada; origem `site` → cria um lead novo na **etapa 01**, origem
 "Site Femik", responsável Isabel, com a tarefa obrigatória da etapa e código próprio. Proteções: só aceita pedidos de
-femik.ca, até 64 KB, campo-isca contra robôs, limite de envios por IP, duplicados ignorados. O e-mail continua a ser
-enviado (é a cópia de segurança).
+femik.ca, até 64 KB, campo-isca contra robôs, limite de envios por IP, duplicados ignorados.
 
 ## Estrutura
 

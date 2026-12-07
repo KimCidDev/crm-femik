@@ -730,3 +730,6 @@ p.zoho-bar { margin: 0 0 12px; }
 .rx-codes code { font-weight: 700; letter-spacing: 0.06em; }
 @media (max-width: 520px) { .rx-bar { grid-template-columns: 1fr 52px; } .rx-bar-track { grid-column: 1 / -1; grid-row: 2; } }
 @media (max-width: 520px) { .rx-compl { justify-items: start; text-align: left; } }
+.rx-new { display: inline-block; padding: 2px 8px; border-radius: 999px; background: var(--violet); color: #fff; font-size: 0.7rem; font-weight: 800; letter-spacing: 0.02em; vertical-align: 1px; }
+.rx-import summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 8px; }
+.rx-import summary::-webkit-details-marker { display: none; }

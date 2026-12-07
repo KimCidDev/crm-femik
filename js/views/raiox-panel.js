@@ -14,6 +14,23 @@ const LANG_LABEL = { pt: 'PT', en: 'EN', es: 'ES' };
 const senderName = () => firstName(store.user && store.user.name) || 'Femik';
 export const responsesOf = (leadId) => store.all('form_responses').filter((r) => r.lead_id === leadId)
   .sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''));
+// "Novo": respostas que esta pessoa ainda não abriu (guardado por aparelho; na 1.ª vez, tudo conta como visto)
+const seenKey = () => `femik-rx-seen-${store.user ? store.user.id : ''}`;
+function seenSet() {
+  try {
+    const raw = localStorage.getItem(seenKey());
+    if (raw === null) { const all = store.all('form_responses').map((r) => r.id); localStorage.setItem(seenKey(), JSON.stringify(all)); return new Set(all); }
+    return new Set(JSON.parse(raw));
+  } catch { return new Set(store.all('form_responses').map((r) => r.id)); }
+}
+export const isNewResponse = (r) => !seenSet().has(r.id);
+export const hasNewResponse = (leadId) => { const s = seenSet(); return responsesOf(leadId).some((r) => !s.has(r.id)); };
+function markSeen(leadId) {
+  const s = seenSet(); let changed = false;
+  responsesOf(leadId).forEach((r) => { if (!s.has(r.id)) { s.add(r.id); changed = true; } });
+  if (changed) try { localStorage.setItem(seenKey(), JSON.stringify([...s].slice(-2000))); } catch { /* sem armazenamento */ }
+}
+
 async function copy(text) {
   try { await navigator.clipboard.writeText(text); return true; } catch { return false; }
 }
@@ -25,6 +42,7 @@ export function codeCardHtml(lead) {
       <p class="muted small">Falta rodar <b>supabase/raio-x.sql</b> no Supabase e expor as tabelas <b>lead_codes</b> e <b>form_responses</b> no Data API.</p></section>` : '';
   }
   const last = responsesOf(lead.id)[0];
+  const fresh = hasNewResponse(lead.id);
   const ev = last ? evaluate(last.answers, { skipped: last.skipped || [] }) : null;
   const canEdit = store.can('edit');
   return `<section class="card rx-card">
@@ -38,9 +56,9 @@ export function codeCardHtml(lead) {
         <button class="btn btn-ghost btn-sm" id="rx-wa">${icon('whatsapp')}<span>Enviar por WhatsApp</span></button>` : ''}
       <button class="btn btn-ghost btn-sm" id="rx-new">${lead.access_code ? 'Gerar novo código' : 'Gerar código'}</button>
     </div>` : ''}
-    ${ev ? `<a class="rx-last" href="#/lead/${lead.id}/raiox"><span class="rx-temp-chip">${esc(ev.tempLabel)}${ev.temp !== null ? ` · ${ev.temp}` : ''}</span>
+    ${ev ? `<a class="rx-last" href="#/lead/${lead.id}/raiox">${fresh ? '<span class="rx-new">Nova resposta</span>' : ''}<span class="rx-temp-chip">${esc(ev.tempLabel)}${ev.temp !== null ? ` · ${ev.temp}` : ''}</span>
       <span class="muted small">Resposta de ${fmtDate(last.created_at)} · completude ${ev.completeness}% →</span></a>`
-      : lead.access_code ? '<p class="muted small">Sem resposta ainda. Quando o e-mail chegar, importe na aba Raio-X.</p>' : ''}
+      : lead.access_code ? '<p class="muted small">Sem resposta ainda. Quando o cliente responder, ela aparece aqui sozinha.</p>' : ''}
   </section>`;
 }
 
@@ -237,15 +255,17 @@ export function tabRaioX(body, lead, { refresh }) {
   const list = responsesOf(lead.id);
   const sel = list.find((r) => r.id === tabRaioX.sel) || list[0];
   const codes = codesOf(lead.id);
+  markSeen(lead.id);
   body.innerHTML = `
     ${list.length > 1 ? `<div class="seg rx-pick" role="group" aria-label="Respostas">${list.map((r, i) => `<button type="button" data-r="${r.id}" class="${r === sel ? 'on' : ''}">${i === 0 ? 'Última' : fmtDate(r.created_at, false)}</button>`).join('')}</div>` : ''}
     ${sel ? dashboardHtml(sel) : `<div class="card empty">Ainda não há resposta do Raio-X para este lead.${lead.access_code ? ` Código atual: <b>${esc(lead.access_code)}</b>.` : ''}</div>`}
     ${store.can('edit') ? `<section class="card rx-import">
-      <h3 class="sub-title">${icon('upload')}<span>Importar resposta do e-mail</span></h3>
-      <p class="muted small">No e-mail "[Lead FMK-…]" ou "[Site]", copie o campo <b>Dados brutos (JSON — para importar no CRM)</b> inteiro e cole aqui. O CRM confere o código, recalcula a avaliação e só preenche campos vazios do lead.</p>
+      <details ${list.length ? '' : 'open'}><summary class="sub-title">${icon('upload')}<span>Plano B: importar resposta do e-mail</span></summary>
+      <p class="muted small">As respostas chegam aqui sozinhas. Só se o CRM estiver fora do ar no momento do envio, o e-mail chega <b>completo</b>: aí copie o campo <b>Dados brutos (JSON — para importar no CRM)</b> inteiro e cole aqui. O CRM confere o código, recalcula a avaliação e só preenche campos vazios do lead.</p>
       <textarea id="rx-json" rows="4" placeholder='{"code":"FMK-…","origin":"lead","lang":"pt","answers":{…},"evaluation":{…}}'></textarea>
       <div id="rx-check"></div>
       <div class="row-btns"><button class="btn btn-primary btn-sm" id="rx-import" disabled>Importar</button></div>
+      </details>
     </section>` : ''}
     ${codes.length ? `<section class="card"><h3 class="sub-title">Códigos de acesso deste lead</h3>
       <ul class="rx-codes">${codes.map((c) => `<li><code>${esc(c.code)}</code> <span class="muted small">${c.active ? 'atual' : `trocado em ${fmtDate(c.replaced_at)}`} · gerado por ${esc(store.profileName(c.created_by) || '—')} em ${fmtDate(c.created_at)}</span></li>`).join('')}</ul></section>` : ''}`;
