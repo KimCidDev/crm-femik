@@ -1,5 +1,5 @@
 // =============================================================================
-// CRM FEMIK — Edge Function "raio-x" (Supabase, Deno)  ·  PREPARADA, AINDA NÃO ATIVADA
+// CRM FEMIK — Edge Function "raio-x" (Supabase, Deno)
 //
 // Recebe o envio do formulário femik.ca/form direto no banco, sem passar pelo e-mail:
 //   POST { code, origin: 'lead'|'site', lang, answers, skipped, evaluation, website: '' }
@@ -14,7 +14,11 @@
 //     o site não recebe chave nenhuma.
 //   - Aceita só pedidos vindos de ALLOWED_ORIGINS; corpo até 64 KB; campo-isca "website"
 //     (robôs preenchem); no máximo RATE_MAX envios por IP a cada 10 minutos por instância.
-//   - Código de convite inválido ou desconhecido não cria nada (responde 202 sem detalhes).
+//   - Código de convite inválido ou desconhecido não cria nada (responde saved:false, e o
+//     formulário manda o e-mail completo, como cópia de segurança).
+//
+// Resposta: { ok, saved, lead_id?, company?, created? } — com saved:true o formulário manda só
+// um e-mail curto de aviso (com o link do lead no CRM); com saved:false, o e-mail completo.
 //   - Duplicados (mesmo envio) são ignorados pelo payload_hash.
 //
 // Publicar com "Verify JWT" DESLIGADO (o formulário é público). Secrets opcionais:
@@ -128,27 +132,29 @@ Deno.serve(async (req) => {
   if (raw.length > MAX_BYTES) return reply(origin, 413, { ok: false });
   let p: Record<string, any>;
   try { p = JSON.parse(raw); } catch { return reply(origin, 400, { ok: false }); }
-  if (p.website) return reply(origin, 202, { ok: true });                     // campo-isca: robô
+  if (p.website) return reply(origin, 200, { ok: true, saved: true });       // campo-isca: robô (finge que gravou)
   if (!p || typeof p.answers !== 'object' || !p.answers) return reply(origin, 400, { ok: false });
 
   const originKind = p.origin === 'site' ? 'site' : 'lead';
   const contact = (p.answers.contact || {}) as Record<string, unknown>;
   if (!str(contact.company) && !str(contact.email)) return reply(origin, 400, { ok: false });
   const hash = await sha256(JSON.stringify({ code: String(p.code || ''), origin: originKind, answers: p.answers }));
-  const { data: dup } = await sb.from('form_responses').select('id').eq('payload_hash', hash).maybeSingle();
-  if (dup) return reply(origin, 200, { ok: true, duplicate: true });
+  const { data: dup } = await sb.from('form_responses').select('id, lead_id').eq('payload_hash', hash).maybeSingle();
+  if (dup) return reply(origin, 200, { ok: true, saved: true, duplicate: true, lead_id: dup.lead_id });
 
   try {
     let leadId: string | null = null;
+    let created = false;
     let code = str(p.code, 40);
     if (originKind === 'lead') {
-      if (!isValid(code)) return reply(origin, 202, { ok: true });
+      if (!isValid(code)) return reply(origin, 200, { ok: true, saved: false });
       code = format(code);
       const { data: row } = await sb.from('lead_codes').select('lead_id').eq('code', code).maybeSingle();
-      if (!row) return reply(origin, 202, { ok: true });                     // código válido, mas não emitido pelo CRM
+      if (!row) return reply(origin, 200, { ok: true, saved: false });       // código válido, mas não emitido pelo CRM
       leadId = row.lead_id;
     } else {
       leadId = (await createSiteLead(contact)).id;
+      created = true;
     }
     const ev = p.evaluation && typeof p.evaluation === 'object' ? p.evaluation : {};
     const { error } = await sb.from('form_responses').insert({
@@ -162,9 +168,10 @@ Deno.serve(async (req) => {
       lead_id: leadId, type: 'nota', at: new Date().toISOString(),
       summary: `Raio-X recebido direto do site${originKind === 'site' ? ' (visitante sem código: lead criado automaticamente)' : ` — código ${code}`}`,
     });
-    return reply(origin, 200, { ok: true });
+    const { data: lead } = await sb.from('leads').select('company').eq('id', leadId).maybeSingle();
+    return reply(origin, 200, { ok: true, saved: true, lead_id: leadId, company: lead?.company ?? '', created });
   } catch (err) {
     console.error('raio-x:', err);
-    return reply(origin, 500, { ok: false });
+    return reply(origin, 500, { ok: false, saved: false });
   }
 });
