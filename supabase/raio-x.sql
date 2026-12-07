@@ -54,6 +54,7 @@ create table if not exists public.form_responses (
   origin text not null default 'lead' check (origin in ('lead', 'site')),
   lang text not null default 'pt',
   answers jsonb not null default '{}'::jsonb,
+  skipped jsonb not null default '[]'::jsonb,      -- perguntas que a pessoa pulou
   evaluation jsonb not null default '{}'::jsonb,   -- avaliação enviada pelo site (guardada como veio)
   temperature int,                                -- resumo para listas e filtros
   temp_label text default '',
@@ -63,6 +64,7 @@ create table if not exists public.form_responses (
   created_at timestamptz not null default now(), created_by uuid,
   updated_at timestamptz not null default now(), updated_by uuid
 );
+alter table public.form_responses add column if not exists skipped jsonb not null default '[]'::jsonb;
 create index if not exists form_responses_lead_idx on public.form_responses (lead_id);
 create index if not exists form_responses_code_idx on public.form_responses (code);
 

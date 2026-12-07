@@ -15,6 +15,7 @@ import { assigneeLabel, availableEvents } from '../flow-rules.js';
 import { openMandatory, openEventDialog, transferDialog, historyDialog, stageTaskDialog, assigneeAvatars } from '../flow.js';
 import { taskItem, bindTaskList } from './tasks.js';
 import { newProposal } from './proposals.js';
+import { codeCardHtml, bindCodeCard, tabRaioX, responsesOf } from './raiox-panel.js';
 
 // Só gera link para http(s): um endereço "javascript:" gravado fora do formulário não vira código
 const safeUrl = (u) => (/^https?:\/\//i.test(String(u || '').trim()) ? String(u).trim() : '');
@@ -79,7 +80,7 @@ export function renderList(el, { navigate, refresh }) {
 // --- ficha -----------------------------------------------------------------
 const TABS = [
   ['resumo', 'Resumo'], ['historico', 'Histórico'], ['tarefas', 'Tarefas'], ['propostas', 'Propostas'],
-  ['documentos', 'Documentos'], ['alteracoes', 'Alterações'],
+  ['raiox', 'Raio-X'], ['documentos', 'Documentos'], ['alteracoes', 'Alterações'],
 ];
 
 export function renderDetail(el, { params, navigate, refresh }) {
@@ -91,6 +92,7 @@ export function renderDetail(el, { params, navigate, refresh }) {
     historico: store.byLead('interactions', lead.id).length,
     tarefas: store.byLead('tasks', lead.id).filter((t) => !t.done).length,
     propostas: store.byLead('proposals', lead.id).length,
+    raiox: responsesOf(lead.id).length,
     documentos: store.byLead('files', lead.id).length,
   };
   const wa = lead.whatsapp || lead.phone;
@@ -125,7 +127,7 @@ export function renderDetail(el, { params, navigate, refresh }) {
     <div id="tab-body"></div>`;
 
   const body = $('#tab-body', el);
-  ({ resumo: tabResumo, historico: tabHistorico, tarefas: tabTarefas, propostas: tabPropostas, documentos: tabDocumentos, alteracoes: tabAlteracoes }[tab] || tabResumo)(body, lead, { navigate, refresh });
+  ({ resumo: tabResumo, historico: tabHistorico, tarefas: tabTarefas, propostas: tabPropostas, documentos: tabDocumentos, alteracoes: tabAlteracoes, raiox: tabRaioX }[tab] || tabResumo)(body, lead, { navigate, refresh });
 
   const log = $('#log', el); if (log) log.addEventListener('click', () => interactionForm(lead.id, { onSaved: refresh }));
   const evb = $('#event', el); if (evb) evb.addEventListener('click', () => openEventDialog(lead.id, { onDone: refresh }));
@@ -180,6 +182,7 @@ function tabResumo(body, lead, { navigate, refresh }) {
           : `<p class="late-text">Esta etapa está sem tarefa obrigatória.</p>${store.can('edit') ? '<button class="btn btn-primary btn-sm" id="m-create">Criar a tarefa da etapa</button>' : ''}`}
           ${store.can('admin') ? '<div class="row-btns"><button class="link" id="m-fix">Corrigir etapa (administrador)</button></div>' : ''}
         </section>
+        ${codeCardHtml(lead)}
         ${lead.status === 'cliente' || contract ? `<section class="card">
           <div class="card-head"><h2 class="sec-title">Contrato</h2>
             ${contract && store.can('project') ? `<button class="btn btn-ghost btn-sm" id="edit-contract">${icon('edit')}<span>Editar</span></button>` : ''}</div>
@@ -200,6 +203,7 @@ function tabResumo(body, lead, { navigate, refresh }) {
       </div>
     </div>`;
   const ed = $('#edit', body); if (ed) ed.addEventListener('click', () => leadForm(lead, { onSaved: refresh }));
+  bindCodeCard(body, lead, { refresh });
   const me = $('#m-event', body); if (me) me.addEventListener('click', () => openEventDialog(lead.id, { onDone: refresh }));
   const mt = $('#m-transfer', body); if (mt) mt.addEventListener('click', () => transferDialog(must, { onDone: refresh }));
   const mh = $('#m-history', body); if (mh) mh.addEventListener('click', () => historyDialog(must));
@@ -212,6 +216,8 @@ function tabResumo(body, lead, { navigate, refresh }) {
     if (!(await confirmDialog('Anonimizar dados pessoais', `Apagar os dados pessoais de ${lead.company}? Esta ação não pode ser desfeita.`, { label: 'Anonimizar' }))) return;
     await store.update('leads', lead.id, { contact_name: '', phone: '', whatsapp: '', email: '', notes: '[dados pessoais removidos a pedido do titular]', consent: false });
     for (const i of store.byLead('interactions', lead.id)) await store.update('interactions', i.id, { summary: '[removido]' });
+    // Raio-X: respostas têm dados pessoais (contato e textos livres); fica só a avaliação
+    for (const r of responsesOf(lead.id)) await store.update('form_responses', r.id, { answers: {}, skipped: [], company: '', evaluation: { anonymized: true } });
     toast('Dados pessoais anonimizados.'); refresh();
   });
   const del = $('#del', body);
