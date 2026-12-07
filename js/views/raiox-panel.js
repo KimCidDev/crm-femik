@@ -1,6 +1,7 @@
 // Raio-X digital no cadastro do lead: cartão do código (Resumo) e aba "Raio-X" com o painel
 // da avaliação, as respostas por seção e a importação do JSON do e-mail.
 
+import { LOCALE, LANG } from '../i18n.js';
 import { store } from '../store.js';
 import { esc, icon, openModal, closeModal, toast, confirmDialog, fmtDate, fmtDateTime, waLink, $, $$ } from '../ui.js';
 import {
@@ -162,32 +163,32 @@ function barRow(label, hint, v, extra = '') {
 
 // resposta em português, como no e-mail do site
 function answerText(q, a) {
-  const lab = (list, id) => { const x = (list || []).find((o) => o.id === id); return x ? x.t.pt : id; };
+  const lab = (list, id) => { const x = (list || []).find((o) => o.id === id); return x ? (x.t[LANG] || x.t.pt) : id; };
   if (a === undefined || a === null || a === '') return null;
   if (q.type === 'text') return String(a).trim() || null;
   if (q.type === 'contact') {
     const c = a || {};
-    const country = (FORM().COUNTRIES.find((x) => x.id === c.country) || { t: { pt: c.country } }).t.pt;
-    return [c.company, c.name, c.email, c.whatsapp, c.website, c.instagram, country].filter(Boolean).join(' · ') || null;
+    const country = (FORM().COUNTRIES.find((x) => x.id === c.country) || { t: { pt: c.country } }).t; const countryName = country[LANG] || country.pt;
+    return [c.company, c.name, c.email, c.whatsapp, c.website, c.instagram, countryName].filter(Boolean).join(' · ') || null;
   }
-  if (q.type === 'single') return a.v ? (a.v === 'other' ? `Outro: ${a.other || '—'}` : lab(q.options, a.v)) : null;
+  if (q.type === 'single') return a.v ? (a.v === 'other' ? `${LANG === 'en' ? 'Other' : 'Outro'}: ${a.other || '—'}` : lab(q.options, a.v)) : null;
   if (q.type === 'multi') {
-    const ex = a.extra && String(a.extra).trim() ? `${(q.extra && q.extra.report) || 'Evitar'}: ${String(a.extra).trim()}` : '';
+    const ex = a.extra && String(a.extra).trim() ? `${LANG === 'en' ? 'Details' : ((q.extra && q.extra.report) || 'Evitar')}: ${String(a.extra).trim()}` : '';
     if (!a.v || !a.v.length) return ex || null;
-    let s = a.v.map((id) => (id === 'other' ? `Outro: ${a.other || '—'}` : lab(q.options, id))).join(' · ');
+    let s = a.v.map((id) => (id === 'other' ? `${LANG === 'en' ? 'Other' : 'Outro'}: ${a.other || '—'}` : lab(q.options, id))).join(' · ');
     if (ex) s += ` | ${ex}`;
     return s;
   }
   if (q.type === 'scale') {
-    const parts = q.items.filter((it) => a[it.id] !== undefined).map((it) => `${it.t.pt}: ${a[it.id] === 0 ? 'não tem' : a[it.id] + '/5'}`);
+    const parts = q.items.filter((it) => a[it.id] !== undefined).map((it) => `${it.t[LANG] || it.t.pt}: ${a[it.id] === 0 ? (LANG === 'en' ? 'don’t have it' : 'não tem') : a[it.id] + '/5'}`);
     return parts.length ? parts.join(' · ') : null;
   }
   if (q.type === 'spend') {
-    if (a.notSay) return 'Preferiu não dizer';
+    if (a.notSay) return LANG === 'en' ? 'Preferred not to say' : 'Preferiu não dizer';
     if (a.idx === undefined) return null;
     const sym = CURRENCIES[a.cur] || '';
-    const v = a.idx === 0 ? 'Nada' : a.idx === SPEND_STOPS.length - 1 ? `${sym} ${SPEND_STOPS[a.idx].toLocaleString('pt-BR')}+` : `Até ${sym} ${SPEND_STOPS[a.idx].toLocaleString('pt-BR')}`;
-    return v + (a.cats && a.cats.length ? ` — em: ${a.cats.map((c) => lab(q.categories, c)).join(', ')}` : '');
+    const v = a.idx === 0 ? (LANG === 'en' ? 'Nothing' : 'Nada') : a.idx === SPEND_STOPS.length - 1 ? `${sym} ${SPEND_STOPS[a.idx].toLocaleString(LOCALE)}+` : `${LANG === 'en' ? 'Up to' : 'Até'} ${sym} ${SPEND_STOPS[a.idx].toLocaleString(LOCALE)}`;
+    return v + (a.cats && a.cats.length ? ` — ${LANG === 'en' ? 'on' : 'em'}: ${a.cats.map((c) => lab(q.categories, c)).join(', ')}` : '');
   }
   return null;
 }
@@ -201,8 +202,8 @@ function answersHtml(r) {
     if (!list.length) return '';
     const rows = list.map((q) => ({ q, t: answerText(q, r.answers[q.id]) }));
     const n = rows.filter((x) => x.t).length;
-    return `<details class="rx-sec" ${i === 0 ? 'open' : ''}><summary><span>${sec.emoji} ${esc(sec.t.pt)}</span><span class="muted small">${n} de ${rows.length} respondidas</span></summary>
-      <dl>${rows.map(({ q, t }) => `<div class="${t ? '' : 'rx-skip'}"><dt>${esc(q.title.pt)}</dt><dd>${t ? esc(t) : skipped.has(q.id) ? 'pulou' : 'sem resposta'}</dd></div>`).join('')}</dl>
+    return `<details class="rx-sec" ${i === 0 ? 'open' : ''}><summary><span>${sec.emoji} ${esc(sec.t[LANG] || sec.t.pt)}</span><span class="muted small">${n} de ${rows.length} respondidas</span></summary>
+      <dl>${rows.map(({ q, t }) => `<div class="${t ? '' : 'rx-skip'}"><dt>${esc(q.title[LANG] || q.title.pt)}</dt><dd>${t ? esc(t) : skipped.has(q.id) ? (LANG === 'en' ? 'skipped' : 'pulou') : (LANG === 'en' ? 'no answer' : 'sem resposta')}</dd></div>`).join('')}</dl>
     </details>`;
   }).join('');
 }

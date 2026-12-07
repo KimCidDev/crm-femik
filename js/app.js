@@ -1,6 +1,7 @@
 // Arranque, login, navegação e roteamento do CRM FEMIK.
 
 import { store } from './store.js';
+import { startTranslator } from './i18n.js';
 import { CONFIG } from './config.js';
 import { roleLabel } from './data.js';
 import { esc, icon, avatar, toast, closeModal, openModal, field, formData, todayStr, themeToggle, $, $$ } from './ui.js';
@@ -250,6 +251,7 @@ async function boot() {
 }
 
 async function start() {
+  startTranslator(); // inglês (Configurações → Idioma); em português não faz nada
   try {
     const ok = await store.start();
     if (!store.demo) {

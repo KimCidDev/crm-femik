@@ -7,6 +7,7 @@ import { auditRow } from './leads.js';
 import { installCard, bindInstall } from '../install.js';
 import { zohoSettingsCard, bindZohoBar } from '../zoho.js';
 import { raioxReady, fillMissingCodes } from '../raio-x.js';
+import { LANG, setLang } from '../i18n.js';
 
 const state = { who: '' };
 
@@ -27,6 +28,14 @@ export function render(el, { refresh }) {
         <p><strong>${esc(store.user.name)}</strong><br><span class="muted">${esc(store.user.email || '')}</span></p>
         <div class="row-btns">${!store.demo ? '<button class="btn btn-ghost btn-sm" id="pw">Alterar senha</button>' : ''}
           <button class="btn btn-ghost btn-sm" id="logout">${icon('logout')}<span>Sair</span></button></div>
+      </section>
+      <section class="card">
+        <h2 class="sec-title">Idioma da interface</h2>
+        <label class="field"><span class="sr-only">Idioma</span><select id="lang" data-no-i18n>
+          <option value="pt" ${LANG === 'pt' ? 'selected' : ''}>Português (Brasil)</option>
+          <option value="en" ${LANG === 'en' ? 'selected' : ''}>English</option>
+        </select></label>
+        <p class="muted small">Só neste aparelho. Os dados digitados (empresas, anotações) continuam como foram escritos.</p>
       </section>
       ${zohoSettingsCard()}
       ${installCard({ title: 'Instalar como app' })}
@@ -87,6 +96,7 @@ export function render(el, { refresh }) {
     if (!(await confirmDialog('Recomeçar', 'Apagar tudo o que foi feito neste aparelho e voltar aos dados iniciais?', { label: 'Recomeçar' }))) return;
     store.resetDemo(); location.reload();
   });
+  $('#lang', el).addEventListener('change', (e) => setLang(e.target.value));
   const fc = $('#fill-codes', el);
   if (fc) fc.addEventListener('click', async () => {
     fc.disabled = true;

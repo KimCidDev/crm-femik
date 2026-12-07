@@ -1,4 +1,5 @@
 // Utilitários de interface: escape, formatação, ícones, modal, toast.
+import { LOCALE, LANG } from './i18n.js';
 
 export const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const $ = (sel, root = document) => root.querySelector(sel);
@@ -8,7 +9,7 @@ const moneyFmt = {};
 export function money(value, currency = 'BRL', decimals = 0) {
   if (value === null || value === undefined || value === '' || isNaN(Number(value))) return '—';
   const key = currency + decimals;
-  moneyFmt[key] = moneyFmt[key] || new Intl.NumberFormat('pt-BR', { style: 'currency', currency, minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+  moneyFmt[key] = moneyFmt[key] || new Intl.NumberFormat(LOCALE, { style: 'currency', currency, minimumFractionDigits: decimals, maximumFractionDigits: decimals });
   return moneyFmt[key].format(Number(value));
 }
 export function moneyTotals(rows, valueKey = 'value', currencyKey = 'currency') {
@@ -56,18 +57,24 @@ export function fmtDate(v, withYear = true) {
   if (!v) return '—';
   const d = v.length === 10 ? new Date(v + 'T12:00:00') : new Date(v);
   if (isNaN(d)) return '—';
-  return d.toLocaleDateString('pt-BR', withYear ? { day: '2-digit', month: 'short', year: 'numeric' } : { day: '2-digit', month: 'short' }).replace(/\./g, '');
+  return d.toLocaleDateString(LOCALE, withYear ? { day: '2-digit', month: 'short', year: 'numeric' } : { day: '2-digit', month: 'short' }).replace(/\./g, '');
 }
 export function fmtDateTime(v) {
   if (!v) return '—';
   const d = new Date(v);
-  return d.toLocaleString('pt-BR', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }).replace(/\./g, '');
+  return d.toLocaleString(LOCALE, { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }).replace(/\./g, '');
 }
 export function relDays(dateStr) {
   if (!dateStr) return '';
   const a = new Date(todayStr() + 'T12:00:00');
   const b = new Date(localDate(dateStr) + 'T12:00:00');
   const n = Math.round((b - a) / 86400000);
+  if (LANG === 'en') {
+    if (n === 0) return 'today';
+    if (n === 1) return 'tomorrow';
+    if (n === -1) return 'yesterday';
+    return n > 0 ? `in ${n} days` : `${-n} days ago`;
+  }
   if (n === 0) return 'hoje';
   if (n === 1) return 'amanhã';
   if (n === -1) return 'ontem';

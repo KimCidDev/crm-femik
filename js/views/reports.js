@@ -1,5 +1,6 @@
 // Relatórios e exportação (CSV com ";" que abre direto no Excel).
 
+import { LOCALE } from '../i18n.js';
 import { store } from '../store.js';
 import { OPEN_STAGES, COUNTRIES, SERVICE_CATEGORIES, LOST_REASONS, stageLabel, interactionLabel, proposalStatusLabel, projectStatusLabel, taskKindLabel } from '../data.js';
 import { localDate, esc, icon, opts, money, moneyTotals, totalsText, toCSV, downloadBlob, todayStr, toast, $, $$ } from '../ui.js';
@@ -53,7 +54,7 @@ export function render(el, { refresh }) {
     <div class="cols">
       <section class="card"><h2 class="sec-title">Vendas por período</h2>
         ${monthKeys.length ? `<table class="list compact"><thead><tr><th>Mês</th><th class="num">Vendas</th><th class="num">Valor fechado</th></tr></thead><tbody>
-          ${monthKeys.map((k) => `<tr><td>${esc(new Date(k + '-15').toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' }))}</td><td class="num">${months[k].n}</td><td class="num">${esc(totalsText(moneyTotals(months[k].rows, 'value')))}</td></tr>`).join('')}
+          ${monthKeys.map((k) => `<tr><td>${esc(new Date(k + '-15').toLocaleDateString(LOCALE, { month: 'long', year: 'numeric' }))}</td><td class="num">${months[k].n}</td><td class="num">${esc(totalsText(moneyTotals(months[k].rows, 'value')))}</td></tr>`).join('')}
         </tbody></table>` : '<p class="muted">Nenhuma venda fechada no período.</p>'}
       </section>
       <section class="card"><h2 class="sec-title">Motivos de perda</h2>

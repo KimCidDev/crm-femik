@@ -733,3 +733,4 @@ p.zoho-bar { margin: 0 0 12px; }
 .rx-new { display: inline-block; padding: 2px 8px; border-radius: 999px; background: var(--violet); color: #fff; font-size: 0.7rem; font-weight: 800; letter-spacing: 0.02em; vertical-align: 1px; }
 .rx-import summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 8px; }
 .rx-import summary::-webkit-details-marker { display: none; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

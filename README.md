@@ -89,6 +89,14 @@ código inválido ou desconhecido → não grava nada; origem `site` → cria um
 "Site Femik", responsável Isabel, com a tarefa obrigatória da etapa e código próprio. Proteções: só aceita pedidos de
 femik.ca, até 64 KB, campo-isca contra robôs, limite de envios por IP, duplicados ignorados.
 
+## Idioma (v0.8)
+
+Configurações → **Idioma da interface**: Português (padrão) ou English. Vale só para o aparelho (fica guardado no
+navegador) e recarrega a página. O inglês é uma camada em `js/i18n.js`: um dicionário que troca os textos da
+interface na tela (datas e valores passam para o formato canadense). Os dados digitados pela equipe (empresas,
+anotações, tarefas) continuam como foram escritos; as perguntas e respostas do Raio-X usam as traduções do próprio
+formulário. Texto novo na interface: acrescente a tradução no dicionário de `js/i18n.js`.
+
 ## Estrutura
 
 ```
@@ -104,6 +112,7 @@ js/tz.js                datas com fuso (instante UTC + fuso de origem)
 js/zoho.js              integração com o Zoho Calendar (chama a Edge Function)
 js/access-code.js       código de acesso do Raio-X (cópia fiel do site)
 js/raio-x.js            códigos, convites e importação do Raio-X
+js/i18n.js              interface em inglês (dicionário + tradução na tela)
 js/vendor/raiox-*.js    avaliação e perguntas do formulário (cópias do site)
 js/views/*.js           telas (js/views/calendar.js = vista de calendário)
 supabase/schema.sql     banco, permissões, auditoria, storage

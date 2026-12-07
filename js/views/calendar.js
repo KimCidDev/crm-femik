@@ -3,6 +3,7 @@
 // "externos" do Femik Planning (criados direto no Zoho, sem ligação ao CRM).
 // Biblioteca: FullCalendar (carregada do CDN só quando esta tela abre).
 
+import { LANG } from '../i18n.js';
 import { store } from '../store.js';
 import { taskKindLabel } from '../data.js';
 import { assigneeLabel } from '../flow-rules.js';
@@ -32,7 +33,7 @@ function loadScript(src) {
 function loadFullCalendar() {
   if (window.FullCalendar) return Promise.resolve(window.FullCalendar);
   fcPromise = fcPromise || loadScript(FC_URL)
-    .then(() => loadScript(FC_LOCALE_URL).catch(() => {}))
+    .then(() => (LANG === 'en' ? null : loadScript(FC_LOCALE_URL).catch(() => {})))
     .then(() => window.FullCalendar)
     .catch((err) => { fcPromise = null; throw err; });
   return fcPromise;
@@ -208,7 +209,7 @@ export function render(el, { refresh }) {
     if (!box.isConnected) return;
     box.innerHTML = '';
     calendar = new FC.Calendar(box, {
-      locale: 'pt-br',
+      locale: LANG === 'en' ? 'en' : 'pt-br',
       timeZone: 'local',
       firstDay: 1,
       initialView: state.view || (narrow() ? 'timeGridDay' : 'timeGridWeek'),
