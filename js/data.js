@@ -100,10 +100,11 @@ export const UNITS = [
 ];
 export const unitLabel = (id) => (UNITS.find((u) => u.id === id) || {}).label || id;
 
-export const TABLES = ['profiles', 'leads', 'interactions', 'tasks', 'services', 'proposals', 'contracts', 'files', 'audit_log', 'zoho_events', 'calendar_settings', 'team_items'];
+export const TABLES = ['profiles', 'leads', 'interactions', 'tasks', 'services', 'proposals', 'contracts', 'files', 'audit_log', 'zoho_events', 'calendar_settings', 'team_items', 'lead_codes', 'form_responses'];
 // Tabelas da integração com o Zoho Calendar (supabase/zoho-calendar.sql): se ainda não existirem, o CRM funciona sem elas.
 // Programação da Equipe (supabase/programacao.sql): idem.
-export const OPTIONAL_TABLES = ['zoho_events', 'calendar_settings', 'team_items'];
+// Raio-X (supabase/raio-x.sql): idem.
+export const OPTIONAL_TABLES = ['zoho_events', 'calendar_settings', 'team_items', 'lead_codes', 'form_responses'];
 
 // ---------------------------------------------------------------------------
 // Dados iniciais — situação do comercial em 19 Nov 2026.
@@ -222,10 +223,10 @@ export function seedTeamItems() {
 
 export const TABLE_LABELS = {
   leads: 'Lead', interactions: 'Atendimento', tasks: 'Tarefa', services: 'Serviço', proposals: 'Proposta',
-  contracts: 'Contrato', files: 'Documento', profiles: 'Usuário', audit_log: 'Registro', team_items: 'Programação',
+  contracts: 'Contrato', files: 'Documento', profiles: 'Usuário', audit_log: 'Registro', team_items: 'Programação', lead_codes: 'Código de acesso', form_responses: 'Raio-X',
 };
 export const FIELD_LABELS = {
-  company: 'empresa', contact_name: 'responsável na empresa', phone: 'telefone', whatsapp: 'WhatsApp', email: 'e-mail',
+  access_code: 'código de acesso', company: 'empresa', contact_name: 'responsável na empresa', phone: 'telefone', whatsapp: 'WhatsApp', email: 'e-mail',
   country: 'país', city: 'cidade', segment: 'segmento', service_interest: 'serviço de interesse', source: 'origem',
   owner_id: 'responsável', stage: 'etapa', status: 'status', lost_reason: 'motivo da perda', value_estimate: 'valor',
   currency: 'moeda', next_action: 'próxima ação', next_action_date: 'data da próxima ação', notes: 'anotações',

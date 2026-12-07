@@ -6,6 +6,7 @@ import { esc, icon, opts, toast, downloadBlob, todayStr, confirmDialog, field, o
 import { auditRow } from './leads.js';
 import { installCard, bindInstall } from '../install.js';
 import { zohoSettingsCard, bindZohoBar } from '../zoho.js';
+import { raioxReady, fillMissingCodes } from '../raio-x.js';
 
 const state = { who: '' };
 
@@ -45,6 +46,15 @@ export function render(el, { refresh }) {
           <li>Recolha só o necessário para o atendimento comercial.</li>
         </ul>
       </section>
+      ${admin && raioxReady() && store.all('leads').some((l) => !l.access_code) ? `<section class="card">
+        <h2 class="sec-title">Raio-X: códigos de acesso</h2>
+        <p class="muted small">${store.all('leads').filter((l) => !l.access_code).length} lead(s) cadastrados antes do Raio-X ainda não têm código. Os novos já nascem com o código.</p>
+        <button class="btn btn-primary btn-sm" id="fill-codes">Gerar códigos que faltam</button>
+      </section>` : ''}
+      ${admin && !raioxReady() ? `<section class="card">
+        <h2 class="sec-title">Raio-X: falta ligar</h2>
+        <p class="muted small">Rode <b>supabase/raio-x.sql</b> no SQL Editor do Supabase e exponha as tabelas <b>lead_codes</b> e <b>form_responses</b> em Settings → Data API. Depois recarregue o CRM.</p>
+      </section>` : ''}
       ${!store.demo && admin && !store.all('leads').length ? `<section class="card">
         <h2 class="sec-title">Dados iniciais</h2>
         <p class="muted small">Importa os 6 leads de 19 Nov 2026, as tarefas, o histórico e o catálogo de serviços. Os responsáveis são ligados aos perfis pelo e-mail @femik.ca.</p>
@@ -76,6 +86,12 @@ export function render(el, { refresh }) {
   if (reset) reset.addEventListener('click', async () => {
     if (!(await confirmDialog('Recomeçar', 'Apagar tudo o que foi feito neste aparelho e voltar aos dados iniciais?', { label: 'Recomeçar' }))) return;
     store.resetDemo(); location.reload();
+  });
+  const fc = $('#fill-codes', el);
+  if (fc) fc.addEventListener('click', async () => {
+    fc.disabled = true;
+    try { const n = await fillMissingCodes(); toast(`${n} código(s) gerado(s).`); } catch (err) { toast(err.message, 'err'); }
+    refresh();
   });
   const seed = $('#seed', el);
   if (seed) seed.addEventListener('click', async () => {

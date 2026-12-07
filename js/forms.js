@@ -1,4 +1,5 @@
 // Formulários (modais) partilhados entre as telas.
+import { raioxReady, assignCode } from './raio-x.js';
 
 import { store } from './store.js';
 import {
@@ -90,6 +91,11 @@ export function leadForm(lead = null, { onSaved, stage } = {}) {
           history: [{ at: now, by: store.user.id, action: 'created', to: d.t_assignee, due: d.t_due, note: 'Gatilho: lead cadastrado' }],
         });
         await store.insert('interactions', { lead_id: saved.id, type: 'nota', summary: `01 · Lead cadastrado\nPróxima tarefa: ${d.t_title.trim()}`, at: now, user_id: store.user.id });
+        // Raio-X: o código de acesso nasce com o lead (se o banco já tiver as tabelas do Raio-X)
+        if (raioxReady()) {
+          try { await assignCode(saved, { log: false }); saved = store.get('leads', saved.id) || saved; }
+          catch (err) { toast(`Lead cadastrado, mas o código do Raio-X não foi gerado: ${err.message}`, 'err'); }
+        }
       }
       toast(lead ? 'Lead atualizado.' : 'Lead cadastrado.');
       onSaved && onSaved(saved);

@@ -4,6 +4,7 @@
 // SupabaseAdapter (produção: Postgres + Auth + Storage + Realtime).
 
 import { CONFIG, DEMO_MODE } from './config.js';
+import { FemikCode } from './access-code.js';
 import { seedData, seedTeamItems, TABLES, OPTIONAL_TABLES } from './data.js';
 import { withWhen, CAL_FIELDS } from './tz.js';
 import { migrateData, profileCode, ASSIGNEES } from './flow-rules.js';
@@ -25,6 +26,22 @@ function lsSet(key, val) { try { localStorage.setItem(key, val); return true; } 
 function lsDel(key) { try { localStorage.removeItem(key); } catch { /* ignore */ } }
 
 // ---------------------------------------------------------------------------
+// Modo demonstração: cada lead ganha um código de acesso do Raio-X (como no Supabase, ao cadastrar).
+function demoCodes(data) {
+  let changed = false;
+  const used = new Set((data.lead_codes || []).map((c) => c.code));
+  for (const l of data.leads || []) {
+    if (l.access_code) continue;
+    let code; do { code = FemikCode.generate(); } while (used.has(code));
+    used.add(code);
+    l.access_code = code;
+    const now = new Date().toISOString();
+    data.lead_codes.push({ id: uid(), code, lead_id: l.id, active: true, replaced_at: null, created_at: now, created_by: l.created_by || null, updated_at: now, updated_by: null });
+    changed = true;
+  }
+  return changed;
+}
+
 class LocalAdapter {
   constructor() { this.kind = 'demo'; }
   async init() {}
@@ -46,11 +63,14 @@ class LocalAdapter {
         const fel = data.profiles.find((p) => p.id === 'u-felipe');
         if (fel && fel.role === 'analista' && (data.version || 1) < 2) { fel.role = 'comercial'; changed = true; }
         if (migrateData(data)) changed = true;
+        if (demoCodes(data)) changed = true;
         if (changed) this.save(data);
         return data;
       } catch { /* dados corrompidos: recomeça do seed */ }
     }
     const data = seedData();
+    for (const t of TABLES) data[t] = data[t] || [];
+    demoCodes(data);
     this.save(data);
     return data;
   }
@@ -331,6 +351,10 @@ class Store {
         this.data[child] = this.data[child].filter((r) => r.lead_id !== id);
       }
       this.data.team_items.forEach((r) => { if (r.lead_id === id) r.lead_id = null; }); // no banco: on delete set null
+    }
+    if (t === 'leads') { // espelha o banco: códigos apagados junto, respostas ficam sem lead
+      this.data.lead_codes = (this.data.lead_codes || []).filter((r) => r.lead_id !== id);
+      (this.data.form_responses || []).forEach((r) => { if (r.lead_id === id) r.lead_id = null; });
     }
     this.audit(t, cur, 'delete');
     this.persist(); this.emit({ table: t });
