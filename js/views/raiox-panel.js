@@ -231,7 +231,7 @@ function dashboardHtml(r) {
     </section>
     <section class="card">
       <h3 class="sub-title">Serviços sugeridos</h3>
-      ${ev.services.length ? `<ul class="rx-bars rx-svc">${ev.services.map((s) => `<li class="rx-bar" title="${s.score} pontos pelas respostas">
+      ${ev.services.length ? `<ul class="rx-bars rx-svc">${ev.services.map((s) => `<li class="rx-bar" title="${s.score} ${s.score === 1 ? 'ponto' : 'pontos'} pelas respostas">
           <span class="rx-bar-label">${esc(s.name)}</span>
           <span class="rx-bar-track"><span class="rx-bar-fill" style="width:${Math.min(100, (s.score / 10) * 100)}%"></span></span>
           <b class="rx-bar-val" aria-label="${s.stars} de 3">${stars(s.stars)}</b></li>`).join('')}</ul>`
