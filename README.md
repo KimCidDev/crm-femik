@@ -53,6 +53,41 @@ As mesmas regras valem no navegador e no banco (RLS), por isso não dá para con
 - **Zoho Calendar** (calendário partilhado *Femik Planning*): reuniões vão sempre; outras tarefas com o botão **Adicionar ao calendário**. Sincroniza nos dois sentidos (a cada 5 min e ao abrir a Agenda). Cada pessoa liga a própria conta Zoho em **Configurações → Zoho Calendar**.
 - Peças no Supabase: `supabase/zoho-calendar.sql`, `supabase/zoho-cron.sql` e a Edge Function `supabase/functions/zoho-calendar/index.ts`. Passo a passo em **`docs/zoho-calendar-setup.md`**.
 
+## Raio-X digital (v0.7)
+
+Liga o CRM ao formulário **femik.ca/form** (repo `femik-site`, pasta `form/`).
+
+- **Código de acesso:** cada lead nasce com um código único `FMK-XXXX-YY` (mesmo algoritmo do site: `js/access-code.js`
+  é cópia fiel de `femik-site/form/code.js`; teste: `node docs/testes/access-code.test.mjs <caminho>/femik-site/form/code.js`).
+  Todos os códigos emitidos ficam em `lead_codes` e nunca se repetem; "Gerar novo código" guarda o antigo (que ainda
+  identifica o lead) e registra no histórico quem trocou e quando. Leads antigos: Configurações → "Gerar códigos que faltam".
+- **Convite:** no Resumo do lead, "Copiar convite" (e-mail PT/EN/ES) e "Enviar por WhatsApp" (texto curto, link wa.me).
+- **Resposta:** aba **Raio-X** do lead → colar o campo "Dados brutos (JSON — para importar no CRM)" do e-mail.
+  O CRM confere o código, bloqueia duplicados e códigos de outro lead, recalcula a avaliação e só preenche campos vazios.
+  Painel com temperatura, completude, notas (com "sem dado"), serviços sugeridos, pontos de atenção e respostas por seção.
+- **Avaliação igual à do site:** `js/vendor/raiox-evaluate-site.js` e `js/vendor/raiox-questions-site.js` são cópias sem
+  alteração de `femik-site/form/evaluate.js` e `questions.js`. Quando o site mudar, copie de novo e suba a versão.
+
+**Ligar no Supabase:** SQL Editor → rodar `supabase/raio-x.sql` → Settings → Data API → expor `lead_codes` e
+`form_responses` → recarregar o CRM → Configurações → "Gerar códigos que faltam".
+
+### Raio-X: ativar o envio direto (preparado, desligado)
+
+Hoje as respostas chegam por e-mail e são coladas no CRM. Para receber direto no banco:
+
+1. Supabase → Edge Functions → **Deploy a new function** → nome `raio-x` → colar `supabase/functions/raio-x/index.ts`.
+   Em *Settings* da função, **desligar "Verify JWT"** (o formulário é público; a função faz as próprias checagens).
+2. (Opcional) Secrets: `ALLOWED_ORIGINS` (padrão `https://femik.ca,https://www.femik.ca`) e `SITE_LEAD_OWNER`
+   (padrão `isabel@femik.ca`). A chave de serviço já existe dentro do Supabase e **nunca** vai para o site.
+3. No `femik-site/form/form.js`, preencher `CONFIG.crmIntake` com `https://<projeto>.supabase.co/functions/v1/raio-x`.
+4. Testar com um código real de um lead e uma resposta "pelo site" (sem código).
+
+O que a função faz: código de convite válido e emitido pelo CRM → liga a resposta ao lead (códigos antigos também);
+código inválido ou desconhecido → não grava nada; origem `site` → cria um lead novo na **etapa 01**, origem
+"Site Femik", responsável Isabel, com a tarefa obrigatória da etapa e código próprio. Proteções: só aceita pedidos de
+femik.ca, até 64 KB, campo-isca contra robôs, limite de envios por IP, duplicados ignorados. O e-mail continua a ser
+enviado (é a cópia de segurança).
+
 ## Estrutura
 
 ```
@@ -66,11 +101,18 @@ js/store.js             camada de dados (localStorage ou Supabase)
 js/ui.js, js/forms.js   utilitários e formulários
 js/tz.js                datas com fuso (instante UTC + fuso de origem)
 js/zoho.js              integração com o Zoho Calendar (chama a Edge Function)
+js/access-code.js       código de acesso do Raio-X (cópia fiel do site)
+js/raio-x.js            códigos, convites e importação do Raio-X
+js/vendor/raiox-*.js    avaliação e perguntas do formulário (cópias do site)
 js/views/*.js           telas (js/views/calendar.js = vista de calendário)
 supabase/schema.sql     banco, permissões, auditoria, storage
 supabase/zoho-calendar.sql   colunas e tabelas da integração com o Zoho Calendar
 supabase/zoho-cron.sql       sincronização automática a cada 5 minutos
 supabase/functions/zoho-calendar/index.ts   Edge Function (OAuth, sincronização)
+supabase/programacao.sql     Programação da Equipe (team_items)
+supabase/limbo.sql           etapa Limbo
+supabase/raio-x.sql          Raio-X: lead_codes, form_responses, código no lead
+supabase/functions/raio-x/index.ts          Edge Function do Raio-X (preparada, desligada)
 docs/zoho-calendar-setup.md  passo a passo da ligação ao Zoho
 ```
 
