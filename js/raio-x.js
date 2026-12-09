@@ -8,6 +8,8 @@ import { FemikCode } from './access-code.js';
 import { evaluate } from './vendor/raiox-evaluate.js';
 
 export const FORM_URL = 'femik.ca/form';
+// Convite em EN/ES abre o formulário já nesse idioma, seja qual for o idioma do celular do cliente
+const formUrl = (lang) => (lang === 'pt' ? FORM_URL : `${FORM_URL}?lang=${lang}`);
 export const raioxReady = () => store.hasTable('lead_codes') && store.hasTable('form_responses');
 
 // --- códigos -----------------------------------------------------------------------
@@ -62,15 +64,15 @@ export async function fillMissingCodes() {
 // Mesmo texto da página femik.ca/form/codigo (que foi retirada do site).
 export const INVITE = {
   pt: (n, c, s) => `Olá${n ? ', ' + n : ''}!\n\nObrigado pela conversa de hoje. Como combinamos, aqui está o acesso ao nosso briefing online. Ele substitui a reunião de diagnóstico, leva de 10 a 20 minutos e pode ser pausado e retomado no mesmo aparelho.\n\n👉 ${FORM_URL}\n🔑 Código de acesso: ${c}\n\nCom as suas respostas, preparamos uma proposta sob medida e entramos em contato para apresentá-la.\n\nQualquer dúvida, é só responder este e-mail.\n\nAbraço,\n${s} — Femik`,
-  en: (n, c, s) => `Hi${n ? ' ' + n : ''},\n\nThanks for the chat today. As promised, here's access to our online brief. It replaces the discovery meeting, takes 10 to 20 minutes, and you can pause and pick up where you left off on the same device.\n\n👉 ${FORM_URL}\n🔑 Access code: ${c}\n\nWith your answers, we'll put together a tailored proposal and get in touch to walk you through it.\n\nAny questions, just reply to this email.\n\nBest,\n${s} — Femik`,
-  es: (n, c, s) => `¡Hola${n ? ', ' + n : ''}!\n\nGracias por la conversación de hoy. Como acordamos, aquí tienes el acceso a nuestro briefing online. Reemplaza la reunión de diagnóstico, toma de 10 a 20 minutos y puedes pausarlo y retomarlo en el mismo dispositivo.\n\n👉 ${FORM_URL}\n🔑 Código de acceso: ${c}\n\nCon tus respuestas preparamos una propuesta a medida y te contactamos para presentarla.\n\nCualquier duda, responde a este email.\n\nUn abrazo,\n${s} — Femik`,
+  en: (n, c, s) => `Hi${n ? ' ' + n : ''},\n\nThanks for the chat today. As promised, here's access to our online brief. It replaces the discovery meeting, takes 10 to 20 minutes, and you can pause and pick up where you left off on the same device.\n\n👉 ${formUrl('en')}\n🔑 Access code: ${c}\n\nWith your answers, we'll put together a tailored proposal and get in touch to walk you through it.\n\nAny questions, just reply to this email.\n\nBest,\n${s} — Femik`,
+  es: (n, c, s) => `¡Hola${n ? ', ' + n : ''}!\n\nGracias por la conversación de hoy. Como acordamos, aquí tienes el acceso a nuestro briefing online. Reemplaza la reunión de diagnóstico, toma de 10 a 20 minutos y puedes pausarlo y retomarlo en el mismo dispositivo.\n\n👉 ${formUrl('es')}\n🔑 Código de acceso: ${c}\n\nCon tus respuestas preparamos una propuesta a medida y te contactamos para presentarla.\n\nCualquier duda, responde a este email.\n\nUn abrazo,\n${s} — Femik`,
 };
 export const INVITE_SUBJECT = { pt: 'Femik — acesso ao briefing online', en: 'Femik — access to our online brief', es: 'Femik — acceso al briefing online' };
 // Versão curta para WhatsApp: o essencial do convite, no mesmo tom.
 export const INVITE_WA = {
   pt: (n, c, s) => `Olá${n ? ', ' + n : ''}! Aqui é ${s}, da Femik. Como combinamos, segue o acesso ao nosso briefing online (10 a 20 min, dá para pausar e retomar):\n\n👉 https://${FORM_URL}\n🔑 Código: ${c}\n\nCom as respostas, preparamos uma proposta sob medida. Qualquer dúvida, é só responder aqui.`,
-  en: (n, c, s) => `Hi${n ? ' ' + n : ''}! It's ${s} from Femik. As promised, here's access to our online brief (10 to 20 min, you can pause and come back):\n\n👉 https://${FORM_URL}\n🔑 Code: ${c}\n\nWith your answers we'll put together a tailored proposal. Any questions, just reply here.`,
-  es: (n, c, s) => `¡Hola${n ? ', ' + n : ''}! Soy ${s}, de Femik. Como acordamos, aquí tienes el acceso a nuestro briefing online (10 a 20 min, puedes pausarlo y retomarlo):\n\n👉 https://${FORM_URL}\n🔑 Código: ${c}\n\nCon tus respuestas preparamos una propuesta a medida. Cualquier duda, responde aquí.`,
+  en: (n, c, s) => `Hi${n ? ' ' + n : ''}! It's ${s} from Femik. As promised, here's access to our online brief (10 to 20 min, you can pause and come back):\n\n👉 https://${formUrl('en')}\n🔑 Code: ${c}\n\nWith your answers we'll put together a tailored proposal. Any questions, just reply here.`,
+  es: (n, c, s) => `¡Hola${n ? ', ' + n : ''}! Soy ${s}, de Femik. Como acordamos, aquí tienes el acceso a nuestro briefing online (10 a 20 min, puedes pausarlo y retomarlo):\n\n👉 https://${formUrl('es')}\n🔑 Código: ${c}\n\nCon tus respuestas preparamos una propuesta a medida. Cualquier duda, responde aquí.`,
 };
 export const defaultLang = (lead) => (lead.country === 'Espanha' ? 'es' : lead.country === 'Canadá' ? 'en' : 'pt');
 export const firstName = (s) => String(s || '').trim().split(/\s+/)[0] || '';
